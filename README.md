@@ -38,7 +38,7 @@ Nine kernels, read from their source ([existing-kernels.md](docs/existing-kernel
 
 ## From trying
 
-13 machines of QEMU with different CPUs and devices, with KVM. What the kernel finds is compared with what QEMU says from outside ([list](tools/compare.py)).
+Machines of QEMU with different CPUs and devices, with KVM. What the kernel finds is compared with what QEMU says from outside ([list](tools/compare.py)).
 
 CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
 
@@ -48,18 +48,22 @@ CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
 - To start each number of the table by itself: the same. An empty place does not answer, so each one costs the whole limit in time.
 - Numbers from 255 on, tried with 0, 254, 255 and 299 in a machine with 300 places: the same results. The firmware had already switched the interrupt controller of the first CPU to numbers of 32 bits. If only the first CPU is switched and the others are not, they are still reached, tried with 6 CPUs.
 
-PCI, 4 to 15 functions:
+PCI, 4 to 16 functions:
 
 | way | asked | time | misses |
 |---|---|---|---|
 | all buses, all places | 65536 | 0.8 to 1.4 s through memory, 1.7 to 2.0 s through ports | nothing |
 | all buses, functions 1 to 7 only if function 0 says so | 8199 to 8206 | 0.09 to 0.14 s, 0.17 to 0.24 s | a function without a function 0 |
 | from bus 0 along the bridges | 39 to 263 | 0.6 to 5.3 ms, 0.9 to 7.3 ms | the same, and all that is behind a second root |
+| from every root that AML names, along the bridges | 39 to 245 | 0.6 to 6.1 ms, 1.1 to 6.7 ms | a function without a function 0 |
 
 - A function without a function 0 is against the rules of PCI, QEMU allows it.
+- For the roots it is enough to read the names in AML, nothing is run: a device that calls itself PNP0A03 or PNP0A08, and its first bus.
 - Ids, classes, addresses and sizes are the same as QEMU says, and the same through ports and through memory.
 
 The times are from single starts while other things ran, final ones follow.
+
+Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which is not run yet.
 
 Reset through the register and the value that the FADT names: works, with KVM and TCG. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 
