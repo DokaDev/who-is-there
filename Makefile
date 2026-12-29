@@ -15,6 +15,7 @@ fuzz:
 	./dev tests/fuzz.sh 60
 
 kernel:
+	./dev sh -c 'clang-format --dry-run --Werror kernel/*.c kernel/*.h'
 	./dev make -C kernel -j2
 
 # In QEMU with the loader of first-light. Needs /dev/kvm; tools/boot.sh tcg does not.
