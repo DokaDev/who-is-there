@@ -92,6 +92,66 @@ bool pci_map_memory(uint16_t segment, uint64_t address, uint8_t first, uint8_t l
     return true;
 }
 
+/* Single registers. Exactly the width that was asked for: the bytes beside it may change by being written. */
+
+static bool find_single(uint64_t address, uint32_t bits, volatile uint8_t **memory, uint16_t *port) {
+    const struct pci_place place = {.segment = (uint16_t)(address >> 32),
+                                    .bus = (uint8_t)(address >> 20),
+                                    .slot = address >> 15 & 31,
+                                    .function = address >> 12 & 7};
+    const uint32_t offset = address & 0xfff;
+    if (address >> 48 || bits > 32 || offset % (bits / 8) != 0)
+        return false;
+    volatile uint32_t *found = find_register(place, offset & ~3u);
+    *memory = found ? (volatile uint8_t *)found + offset % 4 : nullptr;
+    if (found)
+        return true;
+    if (place.segment != 0 || offset >= 256)
+        return false;
+    select(place, offset);
+    *port = (uint16_t)(0xcfc + offset % 4);
+    return true;
+}
+
+bool pci_read_register(uint64_t address, uint32_t bits, uint64_t *value) {
+    volatile uint8_t *memory;
+    uint16_t port;
+    if (!find_single(address, bits, &memory, &port))
+        return false;
+    uint32_t result = 0;
+    if (!memory)
+        result = bits == 8 ? in8(port) : bits == 16 ? in16(port) : in32(port);
+    else if (bits == 8)
+        __asm__ volatile("movb %1, %%al" : "+a"(result) : "m"(*memory));
+    else if (bits == 16)
+        __asm__ volatile("movw %1, %%ax" : "+a"(result) : "m"(*(volatile uint16_t *)memory));
+    else
+        __asm__ volatile("movl %1, %%eax" : "=a"(result) : "m"(*(volatile uint32_t *)memory));
+    *value = result;
+    return true;
+}
+
+bool pci_write_register(uint64_t address, uint32_t bits, uint64_t value) {
+    volatile uint8_t *memory;
+    uint16_t port;
+    if (!find_single(address, bits, &memory, &port))
+        return false;
+    const uint32_t number = (uint32_t)value;
+    if (!memory && bits == 8)
+        out8(port, (uint8_t)number);
+    else if (!memory && bits == 16)
+        out16(port, (uint16_t)number);
+    else if (!memory)
+        out32(port, number);
+    else if (bits == 8)
+        __asm__ volatile("movb %%al, %0" : "=m"(*memory) : "a"(number));
+    else if (bits == 16)
+        __asm__ volatile("movw %%ax, %0" : "=m"(*(volatile uint16_t *)memory) : "a"(number));
+    else
+        __asm__ volatile("movl %%eax, %0" : "=m"(*(volatile uint32_t *)memory) : "a"(number));
+    return true;
+}
+
 /* Searching */
 
 static bool ask(const struct pci_access *access, struct pci_place place, struct pci_function *function,

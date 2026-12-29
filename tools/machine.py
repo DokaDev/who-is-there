@@ -26,7 +26,8 @@ PANIC = 35, "guest-shutdown"
 # The first word of the order that is here counts.
 ENDS = {"wrong": PANIC, "low-reset": PANIC, "reset": (0, "guest-reset"), "off": (0, "guest-shutdown")}
 # Orders with something wrong on purpose. Never with KVM.
-TCG_ONLY = {"triple-fault", "wrong", "low-reset", "no-madt", "no-enabled", "not-listed", "late", "few-names"}
+TCG_ONLY = {"triple-fault", "wrong", "low-reset", "no-madt", "no-enabled", "not-listed", "late", "few-names",
+            "no-smi"}
 
 ESCAPES = re.compile(r"\x1b\[[0-9;?=]*[A-Za-z]")  # the firmware moves the cursor and clears the screen
 

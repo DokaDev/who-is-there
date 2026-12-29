@@ -12,6 +12,7 @@
 #include "power.h"
 #include "print.h"
 #include "report.h"
+#include "running.h"
 #include "serial.h"
 #include "spoil.h"
 
@@ -48,6 +49,7 @@ static void print_rsdp(uint64_t address) {
     struct acpi_off off;
     if (!(order_has("letters") ? acpi_off_by_letters(aml, count, &off)
           : order_has("bytes") ? acpi_off_by_bytes(aml, count, &off)
+          : order_has("run")   ? running_find_off(&off)
                                : acpi_off_by_names(names_get(), &off)))
         panic("off: the value was not found");
     if (!firmware_fadt())
@@ -55,6 +57,9 @@ static void print_rsdp(uint64_t address) {
     if (order_has("wrong"))
         off.pm1a = off.pm1b = 7;
     print("off pm1a=%u pm1b=%u\n", off.pm1a, off.pm1b);
+    const char *failed = order_has("run") ? running_prepare_off() : nullptr;
+    if (failed)
+        print("run-failed _PTS: %s\n", failed);
     panic("off: %s", power_off(firmware_fadt(), off.pm1a, off.pm1b));
 }
 
@@ -95,7 +100,8 @@ void kernel_main(const struct boot_info *info) {
         run_over(&never, 0);
     }
 
-    if (order_has("no-madt") || order_has("no-enabled") || order_has("not-listed") || order_has("low-reset"))
+    if (order_has("no-madt") || order_has("no-enabled") || order_has("not-listed") ||
+        order_has("low-reset") || order_has("no-smi"))
         spoil_tables(info->rsdp_addr);
     firmware_read(info->rsdp_addr);
     const bool all_names = names_read();
@@ -115,12 +121,15 @@ void kernel_main(const struct boot_info *info) {
         measure(info->rsdp_addr);
         leave(true);
     }
-    const bool cpus = order_has("cpus"), pci = order_has("pci"), all = !cpus && !pci;
+    const bool cpus = order_has("cpus"), pci = order_has("pci"), run = order_has("run");
+    const bool all = !cpus && !pci && !run;
     report_ask();
     if (cpus || all)
         report_cpus();
     if (pci || all)
         report_pci();
+    if (run)
+        report_run();
     report_ask();
 
     print("end\n");

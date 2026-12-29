@@ -29,6 +29,12 @@ const struct pci_access *pci_memory(void);
    are already as many ranges as fit. */
 bool pci_map_memory(uint16_t segment, uint64_t address, uint8_t first, uint8_t last);
 
+/* One register as AML asks for it: segment << 32 | bus << 20 | device << 15 | function << 12 | register, with
+   8, 16 or 32 bits. Through memory if the segment is there, else through ports. False if neither reaches it.
+ */
+bool pci_read_register(uint64_t address, uint32_t bits, uint64_t *value);
+bool pci_write_register(uint64_t address, uint32_t bits, uint64_t value);
+
 enum pci_search {
     PCI_EVERY_PLACE, /* all 65536, whatever function 0 says */
     PCI_BY_THE_RULE, /* all buses, the functions 1 to 7 only if function 0 is there and says that there are

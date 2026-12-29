@@ -111,12 +111,25 @@ MACHINES = {
     "off-letters": Shape("", 1, 4, {}, "off,letters"),
     "off-bytes": Shape("", 1, 4, {}, "off,bytes"),
     "off-names": Shape("", 1, 4, {}, "off"),
+    "off-run": Shape("", 1, 4, {}, "off,run"),
     "old-off": Shape("-machine pc", 1, 4, {}, "off"),
+    # The bit for ACPI is 0, and there is no port to turn it on: then it is on.
+    "no-smi": Shape("", 1, 4, {}, "no-smi,off"),
     # An older machine, without registers of PCI in memory. Host bridge, ISA bridge, IDE, power.
     "old": Shape("-machine pc -smp 2", 2, 4),
     "old-second-root": Shape("-machine pc -device pxb,id=a,bus_nr=128,bus=pci.0 -device e1000,bus=a", 1, 7,
                              {way: (2, 0) for way in BRIDGES}),
 }
+
+# What AML gives when it is run, on machines from above.
+for name in "one", "places", "far-numbers", "all", "serial", "old", "old-second-root", "no-madt":
+    MACHINES[f"run-{name}"] = MACHINES[name]._replace(different={}, says={}, order="run")
+MACHINES["run-no-madt"] = MACHINES["run-no-madt"]._replace(order="no-madt,run")
+# Too little room for the names: nothing can be run, and the kernel goes on.
+MACHINES["run-few-names"] = MACHINES["few-names"]._replace(
+    different={"names": (7, 0), "run-names": (8, 0), "run-cpus": (1, 0), "run-roots": (2, 0)}, order="few-names,run",
+    says={"remark AML has more names than the 100 that there is room for": 1, "run-failed start table=": 1,
+          "0 places in AML, 1 in QEMU": 1, "the ways to off differ": 1})
 
 
 def fields(line):
@@ -163,7 +176,7 @@ class Comparison:
         extra.subtract(there)
         extra = +extra
         numbers = len(missing), extra.total()
-        text = f"{self.name:16}{self.accel:5}{way:18}{len(there):4}{len(found):6}{numbers[0]:8}{numbers[1]:9}"
+        text = f"{self.name:20}{self.accel:5}{way:18}{len(there):4}{len(found):6}{numbers[0]:8}{numbers[1]:9}"
         if numbers != self.shape.different.get(way, (0, 0)):
             self.failed = True
             note += f" UNEXPECTED missing {sorted(missing)} too much {sorted(extra)}"
@@ -175,15 +188,15 @@ class Comparison:
                 self.said[beginning] += 1
                 return
         self.failed = True
-        print(f"{self.name:16}{self.accel:5}UNEXPECTED {text}", flush=True)
+        print(f"{self.name:20}{self.accel:5}UNEXPECTED {text}", flush=True)
 
     def check_said(self):
         for beginning, times in self.shape.says.items():
             if self.said[beginning] == times:
-                print(f"{self.name:16}{self.accel:5}as expected, {times} times: {beginning}", flush=True)
+                print(f"{self.name:20}{self.accel:5}as expected, {times} times: {beginning}", flush=True)
             else:
                 self.failed = True
-                print(f"{self.name:16}{self.accel:5}UNEXPECTED {self.said[beginning]} instead of {times} times: "
+                print(f"{self.name:20}{self.accel:5}UNEXPECTED {self.said[beginning]} instead of {times} times: "
                       f"{beginning}", flush=True)
 
     def check_ways(self, tried, expected):
@@ -246,11 +259,55 @@ class Comparison:
         for way, said in time.items():
             self.line(way, there, found[way], f"{said['us']} us, {said['asked']} places")
 
-    def compare_names(self, lines, answer):
+    def compare_run(self, lines, answer):
+        """What the methods in AML return: bit 0 of _STA says that a device is there."""
+        single = [fields(line) for line in lines if line.startswith("single-registers ")]
+        if len(single) != 1 or single[0]["functions"] == "0" or single[0]["wrong"] != "0":
+            self.wrong(f"single registers: {single}")
+        self.compare_names(lines, answer, "run-names", "device path=")
+        read = {fields(line)["path"] for line in lines if line.startswith("named path=")}
+        run = {fields(line)["path"]: fields(line) for line in lines if line.startswith("device path=")}
+        cpus = {fields(line)["path"] for line in lines if line.startswith("processor path=")}
+        said = {path for path, device in run.items() if device["hid"] != "none"}
+        gone = sorted(path for path, device in run.items() if not int(device["status"]) & 1)
+        print(f"{self.name:20}{self.accel:5}{len(run)} devices, {len(said)} say what they are, of these "
+              f"{len(said - read)} only by running; {len(read - set(run) - cpus)} only by reading; "
+              f"{len(gone)} are not there by _STA {' '.join(gone)}".rstrip(), flush=True)
+        for line in lines:
+            if line.startswith(("run asked ", "run end ")):
+                print(f"{self.name:20}{self.accel:5}{line}", flush=True)
+        start = [fields(line) for line in lines if line.startswith("run start ")]
+        if len(start) != 1:
+            self.wrong(f"AML was started {len(start)} times")
+            return
+        processors = [fields(line) for line in lines if line.startswith("processor path=")]
+        present = [int(p.get("id", -1)) for p in processors if int(p["status"]) & 1]
+        self.line("run-cpus", {cpu["apic-id"] for cpu in answer["cpus"]}, present,
+                  f"{len(processors)} places, {start[0]['us']} us for the start")
+        if len(processors) != len(answer["places"]):
+            self.wrong(f"{len(processors)} places in AML, {len(answer['places'])} in QEMU")
+        roots = [fields(line) for line in lines if line.startswith("root way=run ")]
+        self.line("run-roots", {(0, bus["bus"]) for bus in answer["pci"]},
+                  [(int(root["segment"]), int(root["buses"].split("-")[0])) for root in roots],
+                  ", ".join(root["buses"] for root in roots))
+        buses = [bus for root in roots for bus in range(int(root["buses"].split("-")[0]),
+                                                        int(root["buses"].split("-")[1]) + 1)]
+        if len(buses) != len(set(buses)):
+            self.wrong("two roots have the same buses")
+
+    def compare_off(self, lines):
+        """Nobody outside knows the value, but the ways have to agree on it and on the place."""
+        values = {line.split(maxsplit=2)[1]: line.split(maxsplit=2)[2] for line in lines
+                  if line.startswith("off way=")}
+        if len(values) != 4 or len(set(values.values())) != 1:
+            self.wrong(f"the ways to off differ: {values}")
+
+    def compare_names(self, lines, answer, way, beginning):
         """Devices that are not on PCI, by the names in AML. The old name of a root counts as the new one."""
         roots = {"PNP0A03": "root", "PNP0A08": "root"}
         there = collections.Counter(NAMES[device] for device in answer["devices"] if device in NAMES)
-        named = collections.Counter(fields(line)["hid"] for line in lines if line.startswith("named path="))
+        devices = [fields(line) for line in lines if line.startswith(beginning)]
+        named = collections.Counter(d["hid"] for d in devices if int(d.get("status", 1)) & 1)
         both = [collections.Counter() for _ in range(2)]
         for counter, result in (there, both[0]), (named, both[1]):
             for name, count in counter.items():
@@ -258,7 +315,7 @@ class Comparison:
                     result[roots.get(name, name)] += count
         numbered = [[(name, i) for name, count in counter.items() for i in range(count)] for counter in both]
         nameless = sorted({device for device in answer["devices"] if device in NAMELESS})
-        self.line("names", set(numbered[0]), numbered[1], f"not named: {', '.join(nameless)}")
+        self.line(way, set(numbered[0]), numbered[1], f"not named: {', '.join(nameless)}")
 
     def compare_bases(self, lines, answer):
         there = truth_of_bases(answer)
@@ -288,7 +345,7 @@ class Comparison:
         lines = machine.lines
         for line in lines:
             if line.startswith(("remark ", "madt-wrong", "cpu-", "bases-not-put-back", "cpus no memory", "apic ",
-                                "PANIC")) and not line.startswith("apic address=fee00000 x2="):
+                                "PANIC", "run-failed")) and not line.startswith("apic address=fee00000 x2="):
                 self.wrong(line)
         self.compare(machine, lines)
         self.check_said()
@@ -302,11 +359,16 @@ class Comparison:
             self.wrong(f"QEMU ended with {machine.end()} after {len(machine.answers)} questions")
             return
         before, after = machine.answers
-        self.compare_cpus(lines, before)
-        if "cpus" not in self.shape.order:
+        order = self.shape.order.split(",")
+        if "run" in order:
+            self.compare_run(lines, before)
+            self.compare_off(lines)
+        else:
+            self.compare_cpus(lines, before)
+        if "run" not in order and "cpus" not in order:
             self.compare_functions(lines, before["pci"])
             self.compare_bases(lines, before["pci"])
-        self.compare_names(lines, before)
+        self.compare_names(lines, before, "names", "named path=")
         if before["pci"] != after["pci"]:
             self.wrong("PCI is not as it was before the kernel looked")
 

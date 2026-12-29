@@ -54,11 +54,14 @@ static void write8(const struct acpi_register *r, uint8_t value) {
 }
 
 /* As ACPICA does it (hwacpi.c): the value from the FADT is written to its port, and bit 0 of PM1 control says
-   when ACPI is on. It was on already in the starts that were looked at. */
+   when ACPI is on. It was on already in the starts that were looked at. If the FADT names no port, ACPI is
+   always on, and the bit is not asked. */
 static bool turn_acpi_on(const struct acpi_fadt *fadt) {
+    if (fadt->smi_command == 0)
+        return true;
     if (read16(&fadt->pm1a_control) & ACPI_ON)
         return true;
-    if (fadt->smi_command == 0 || fadt->smi_command > UINT16_MAX || fadt->acpi_enable == 0)
+    if (fadt->smi_command > UINT16_MAX || fadt->acpi_enable == 0)
         return false;
     out8((uint16_t)fadt->smi_command, fadt->acpi_enable);
     for (int ms = 0; ms < 3000; ms++) {

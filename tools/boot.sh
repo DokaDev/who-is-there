@@ -5,12 +5,13 @@
 # ORDER is one word or more with commas between them, "" for none:
 #     cpus            only the CPUs
 #     pci             only PCI
+#     run             only what is found by running AML: devices, CPUs, roots of PCI, the value for off
 #     x2              the first CPU calls the others with numbers of 32 bits, also if the firmware did not
 #     measure         times instead of finds, see tools/measure.py
 #     page-fault      ends in the report of a page fault
 #     run-over        the stack runs over its end: a double fault
 #     off             switches the machine off, with the value of _S5_ from the names in AML. With the word
-#                     "letters" or "bytes" as well by that way. It is QEMU that says whether it went off
+#                     "letters", "bytes" or "run" as well by that way. It is QEMU that says whether it went off
 #     reset           starts the machine again through the register in the FADT. It is QEMU that says whether it
 #                     did, and then ends
 # Words with something wrong on purpose, with tcg only:
@@ -22,6 +23,7 @@
 #     not-listed      the first CPU is not in the MADT
 #     late            each CPU that is called alone reports after the limit in time
 #     few-names       room for 100 names in AML
+#     no-smi          ACPI is off, and the FADT names no port to turn it on
 # The options give the machine another shape, as in
 #   tools/boot.sh kvm "" -smp 4,sockets=2,cores=2,maxcpus=8 -device pcie-root-port,id=a,chassis=1
 # Runs on the host. The exit status is 0 only if the kernel reported success, or if the machine was switched off

@@ -13,7 +13,7 @@ accel=${1:-kvm}
 cd "$root/first-light"
 compare=build/who-is-there/compare.py
 [ "$#" -gt 0 ] || set -- $(./dev python3 "$compare" list "$accel")
-printf '%-16s%-5s%-18s%4s%6s%8s%9s\n' machine "" way there found missing "too much"
+printf '%-20s%-5s%-18s%4s%6s%8s%9s\n' machine "" way there found missing "too much"
 failed=""
 for name in "$@"; do
     # shellcheck disable=SC2086

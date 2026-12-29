@@ -11,6 +11,7 @@
 #include "order.h"
 #include "pci.h"
 #include "print.h"
+#include "running.h"
 #include "serial.h"
 
 void report_ask(void) {
@@ -243,6 +244,35 @@ static void report_access(const struct pci_access *access) {
     report_bases(access, found.count);
 }
 
+/* The registers as AML asks for them, with 8, 16 and 32 bits, against the accesses of 32 bits that are
+   compared with QEMU. Written is only the interrupt line, a byte that the device does not use itself, and it
+   is put back. */
+static void report_single_registers(void) {
+    enum : uint32_t { LINE = 0x3c, CHANGE = 0x5a };
+    const struct pci_access *access = pci_memory() ? pci_memory() : &pci_ports;
+    struct pci_found found = {.list = functions, .room = sizeof functions / sizeof *functions};
+    pci_search(access, PCI_BY_THE_RULE, &found);
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < found.count; i++) {
+        const struct pci_place p = functions[i].place;
+        const uint64_t address = (uint64_t)p.segment << 32 | (uint32_t)p.bus << 20 | (uint32_t)p.slot << 15 |
+                                 (uint32_t)p.function << 12;
+        const uint32_t line = access->read(p, LINE);
+        for (uint32_t bits = 8; bits <= 32; bits *= 2) {
+            for (uint32_t offset = 0; offset < 64; offset += bits / 8) {
+                const uint32_t right =
+                    access->read(p, offset & ~3u) >> 8 * (offset % 4) & (uint32_t)((1ull << bits) - 1);
+                uint64_t value;
+                wrong += !pci_read_register(address | offset, bits, &value) || value != right;
+            }
+            wrong += !pci_write_register(address | LINE, bits, line ^ CHANGE) ||
+                     access->read(p, LINE) != (line ^ CHANGE);
+            access->write(p, LINE, line);
+        }
+    }
+    print("single-registers functions=%u wrong=%u\n", found.count, wrong);
+}
+
 void report_pci(void) {
     report_access(&pci_ports);
     if (pci_memory())
@@ -251,23 +281,26 @@ void report_pci(void) {
 
 /* Off */
 
+static void print_off(const char *way, bool found, const struct acpi_off *off) {
+    if (found)
+        print("off way=%s table=%lx offset=%u pm1a=%u pm1b=%u\n", way, off->table, off->offset, off->pm1a,
+              off->pm1b);
+    else
+        print("off way=%s not found\n", way);
+}
+
 void report_off(void) {
     uint32_t count;
     const struct acpi_table *aml = firmware_aml(&count);
     struct acpi_off off;
-    if (acpi_off_by_letters(aml, count, &off))
-        print("off way=letters table=%lx offset=%u pm1a=%u pm1b=%u\n", off.table, off.offset, off.pm1a,
-              off.pm1b);
-    else
-        print("off way=letters not found\n");
-    if (acpi_off_by_bytes(aml, count, &off))
-        print("off way=bytes table=%lx offset=%u pm1a=%u pm1b=%u\n", off.table, off.offset, off.pm1a,
-              off.pm1b);
-    else
-        print("off way=bytes not found\n");
-    if (acpi_off_by_names(names_get(), &off))
-        print("off way=names table=%lx offset=%u pm1a=%u pm1b=%u\n", off.table, off.offset, off.pm1a,
-              off.pm1b);
-    else
-        print("off way=names not found\n");
+    print_off("letters", acpi_off_by_letters(aml, count, &off), &off);
+    print_off("bytes", acpi_off_by_bytes(aml, count, &off), &off);
+    print_off("names", acpi_off_by_names(names_get(), &off), &off);
+}
+
+void report_run(void) {
+    report_single_registers();
+    running_report();
+    struct acpi_off off;
+    print_off("run", running_find_off(&off), &off);
 }

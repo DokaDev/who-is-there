@@ -14,4 +14,7 @@ void report_pci(void);
 /* The value for switching off, by each way. */
 void report_off(void);
 
+/* What is found by running AML, with the value for switching off. The names that were read are gone then. */
+void report_run(void);
+
 #endif

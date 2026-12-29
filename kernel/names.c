@@ -20,7 +20,9 @@ bool names_read(void) {
 
 const struct aml_names *names_get(void) { return &names; }
 
-static void print_path(uint32_t name) {
+struct aml_names *names_for_running(void) { return &names; }
+
+void names_print_path(uint32_t name) {
     uint32_t way[DEEPEST];
     int depth = 0;
     for (; list[name].parent != AML_NONE && depth < DEEPEST; name = list[name].parent)
@@ -30,9 +32,7 @@ static void print_path(uint32_t name) {
         print("%.*s%s", 4, (const char *)list[way[depth]].letters, depth ? "." : "");
 }
 
-/* A name like PNP0A08 in the 32 bits that AML has for it: three letters of 5 bits and four digits, with the
-   bytes the other way round. */
-static void unpack(uint32_t number, char text[static 8]) {
+void names_unpack(uint32_t number, char text[static 8]) {
     const uint32_t n = __builtin_bswap32(number);
     for (int i = 0; i < 3; i++)
         text[i] = (char)('@' + (n >> (26 - 5 * i) & 0x1f));
@@ -41,14 +41,14 @@ static void unpack(uint32_t number, char text[static 8]) {
     text[7] = 0;
 }
 
-/* What a device says it is. False if it says nothing, or only when AML is run. */
-static bool read_identity(uint32_t device, const char *letters, char text[static 16]) {
+/* What a device says it is (_HID). False if it says nothing, or only when AML is run. */
+static bool read_identity(uint32_t device, char text[static 16]) {
     struct aml_constant value;
-    const enum aml_known known = aml_constant(&names, aml_find_below(&names, device, letters), &value);
+    const enum aml_known known = aml_constant(&names, aml_find_below(&names, device, "_HID"), &value);
     if (known != AML_CONSTANT && known != AML_RETURNS)
         return false;
     if (value.type == AML_NUMBER) {
-        unpack((uint32_t)value.number, text);
+        names_unpack((uint32_t)value.number, text);
         return true;
     }
     if (value.type != AML_STRING)
@@ -69,7 +69,7 @@ void names_add_roots(void) {
     for (uint32_t i = 0; i < roots.count; i++) {
         const struct acpi_root *root = &found[i];
         print("root path=");
-        print_path(root->name);
+        names_print_path(root->name);
         print(" segment=%u buses=%u-%u%s\n", root->segment, root->first_bus, root->last_bus,
               root->from == AML_HAS_TO_RUN ? " has to be run" : "");
         if (root->from != AML_HAS_TO_RUN && root->segment == 0)
@@ -80,10 +80,10 @@ void names_add_roots(void) {
 void names_print_devices(void) {
     for (uint32_t i = 0; i < names.count; i++) {
         char text[16];
-        if (list[i].kind != AML_DEVICE || !read_identity(i, "_HID", text))
+        if (list[i].kind != AML_DEVICE || !read_identity(i, text))
             continue;
         print("named path=");
-        print_path(i);
+        names_print_path(i);
         print(" hid=%s%s\n", text, list[i].conditional ? " conditional=1" : "");
     }
 }
