@@ -13,6 +13,7 @@
 #include "print.h"
 #include "report.h"
 #include "serial.h"
+#include "spoil.h"
 
 [[noreturn]] void kernel_main(const struct boot_info *info);
 
@@ -49,8 +50,22 @@ static void print_rsdp(uint64_t address) {
           : order_has("bytes") ? acpi_off_by_bytes(aml, count, &off)
                                : acpi_off_by_names(names_get(), &off)))
         panic("off: the value was not found");
-    print("off\n");
+    if (!firmware_fadt())
+        panic("off: no FADT");
+    if (order_has("wrong"))
+        off.pm1a = off.pm1b = 7;
+    print("off pm1a=%u pm1b=%u\n", off.pm1a, off.pm1b);
     panic("off: %s", power_off(firmware_fadt(), off.pm1a, off.pm1b));
+}
+
+[[noreturn]] static void reset(void) {
+    if (!firmware_fadt())
+        panic("reset: no FADT");
+    struct acpi_fadt fadt = *firmware_fadt();
+    if (order_has("wrong"))
+        fadt.reset_value = 0;
+    print("reset value=%x\n", fadt.reset_value);
+    panic("reset: %s", power_reset(&fadt));
 }
 
 void kernel_main(const struct boot_info *info) {
@@ -80,19 +95,22 @@ void kernel_main(const struct boot_info *info) {
         run_over(&never, 0);
     }
 
+    if (order_has("no-madt") || order_has("no-enabled") || order_has("not-listed") || order_has("low-reset"))
+        spoil_tables(info->rsdp_addr);
     firmware_read(info->rsdp_addr);
-    names_read();
+    const bool all_names = names_read();
     firmware_print();
+    /* Not the end: the CPUs and PCI can be found without them. */
+    if (!all_names)
+        print("remark AML has more names than the %u that there is room for\n", names_get()->room);
     firmware_map_pci();
     names_add_roots();
     names_print_devices();
     report_off();
     if (order_has("off"))
         switch_off();
-    if (order_has("reset")) {
-        print("reset\n");
-        panic("reset: %s", firmware_fadt() ? power_reset(firmware_fadt()) : "no FADT");
-    }
+    if (order_has("reset"))
+        reset();
     if (order_has("measure")) {
         measure(info->rsdp_addr);
         leave(true);

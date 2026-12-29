@@ -4,8 +4,11 @@
 
 Runs on the host: tools/measure.py [kvm|tcg] [STARTS] [QEMU OPTIONS]
 Without options a machine with 4 CPUs. In each start the kernel takes every way many times and prints the least,
-the median and the ninth of ten. Here the median of the medians, and the lowest and the highest of them: if these
-two are far apart, other things on the server had a part in it. BOOT_LOCK as in tools/compare.sh.
+the median, the ninth of ten and the most. Here the median of the medians, the lowest and the highest of them, and
+the most of all: if the medians are far apart, other things on the server had a part in it. BOOT_LOCK as in
+tools/compare.sh.
+call-all and call-each are from the first "start" to the last report, call-one is from INIT to the report of one
+CPU, with a wait of 10 ms after INIT and with none.
 """
 import collections
 import fcntl
@@ -47,14 +50,15 @@ def main():
     for _ in range(starts):
         for result in start(accel, words or ["-smp", "4"]):
             results[result["what"]].append(result)
-    print(f"{accel}, {starts} starts\n\n| way | found | times in a start | median | lowest and highest median |")
-    print("|---|---|---|---|---|")
+    print(f"{accel}, {starts} starts\n\n| way | found | times in a start | median | lowest and highest median | most |")
+    print("|---|---|---|---|---|---|")
     for what, each in results.items():
         medians = sorted(int(result["median"]) for result in each)
         if len({(result["found"], result["times"]) for result in each}) != 1:
             sys.exit(f"{what}: not the same in every start")
         print(f"| {what} | {each[0]['found']} | {each[0]['times']} | {readable(statistics.median_low(medians))} "
-              f"| {readable(medians[0])} to {readable(medians[-1])} |")
+              f"| {readable(medians[0])} to {readable(medians[-1])} "
+              f"| {readable(max(int(result['most']) for result in each))} |")
 
 
 if __name__ == "__main__":

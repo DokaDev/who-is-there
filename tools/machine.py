@@ -22,7 +22,11 @@ ACCEL = {"kvm": ("host", 60), "tcg": ("max", 240)}  # name: (CPU, limit in secon
 # How a start ends if all went well: status of QEMU and the reason that it gives. The debug port through which
 # the kernel ends usually is not a way to switch off, but QEMU calls it one: the status tells them apart.
 SUCCESS = 33, "guest-shutdown"
-ENDS = {"reset": (0, "guest-reset"), "off": (0, "guest-shutdown")}
+PANIC = 35, "guest-shutdown"
+# The first word of the order that is here counts.
+ENDS = {"wrong": PANIC, "low-reset": PANIC, "reset": (0, "guest-reset"), "off": (0, "guest-shutdown")}
+# Orders with something wrong on purpose. Never with KVM.
+TCG_ONLY = {"triple-fault", "wrong", "low-reset", "no-madt", "no-enabled", "not-listed", "late", "few-names"}
 
 ESCAPES = re.compile(r"\x1b\[[0-9;?=]*[A-Za-z]")  # the firmware moves the cursor and clears the screen
 
@@ -35,6 +39,8 @@ class Machine:
     """Use as a context manager. QEMU never outlives the block."""
 
     def __init__(self, accel, order="", options=(), limit=0, echo=False):
+        if accel != "tcg" and TCG_ONLY & set(order.split(",")):
+            raise Failure(f"{order}: with tcg only")
         self.cpu, usual = ACCEL[accel]
         self.accel, self.order, self.options, self.echo = accel, order, list(options), echo
         self.limit = limit or usual

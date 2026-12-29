@@ -71,6 +71,23 @@ static bool is_listed(const struct acpi_madt *madt, uint32_t id) {
     return false;
 }
 
+/* The machine runs, so a table that says one of these is wrong, whatever its checksum is. Returns whether it
+   can be believed about who is enabled. */
+static bool check_madt(const struct acpi_madt *madt, uint32_t own) {
+    if (!madt) {
+        print("madt-wrong there is none\n");
+        return false;
+    }
+    bool enabled = false;
+    for (uint32_t i = 0; i < madt->cpu_count; i++)
+        enabled = enabled || madt->cpus[i].enabled;
+    if (!enabled)
+        print("madt-wrong no CPU is enabled\n");
+    if (!is_listed(madt, own))
+        print("madt-wrong the CPU that asks is not in it: id=%u\n", own);
+    return enabled;
+}
+
 /* Prints who reported in the last call. */
 static void report_call(const char *way, const struct acpi_madt *madt, const struct cpu_call *call) {
     const uint32_t count = call->reported < OTHERS_MOST ? call->reported : OTHERS_MOST;
@@ -88,6 +105,16 @@ static void report_call(const char *way, const struct acpi_madt *madt, const str
     }
     if (call->arrived != call->reported)
         print("cpu-lost way=%s arrived=%u reported=%u\n", way, call->arrived, call->reported);
+}
+
+/* One call right after the other, until one is not answered: what is left of a call must not change the next.
+   Many, because it depends on the moment: with TCG a start stayed over once in 3 to 20 calls. */
+static void report_again(uint32_t id) {
+    const uint32_t times = 100;
+    uint32_t came = 0;
+    while (came < times && cpus_call_one(id, CPUS_AFTER_INIT, 1000000).reported == 1)
+        came++;
+    print("cpus way=again called=%u times=%u came=%u\n", id, times, came);
 }
 
 void report_cpus(void) {
@@ -113,6 +140,7 @@ void report_cpus(void) {
     print("apic address=%lx x2=%d x2_at_start=%d\ncpu way=self", address, apic_is_x2(), x2_at_start);
     print_numbers(&self);
     report_topology();
+    const bool believe = check_madt(madt, cpu_number(&self));
     if (!cpus_prepare()) {
         print("cpus no memory below 1 MiB\n");
         return;
@@ -120,21 +148,36 @@ void report_cpus(void) {
 
     /* Nobody knows how many will come, so the whole time is waited for. */
     const uint64_t limit = 1000000;
-    struct cpu_call call = cpus_call_all(UINT32_MAX, limit);
+    struct cpu_call call = cpus_call_all(UINT32_MAX, CPUS_AFTER_INIT, limit);
     print("cpus way=all sent=%d arrived=%u reported=%u last_us=%lu\n", call.sent, call.arrived, call.reported,
           clock_microseconds(call.last));
     report_call("all", madt, &call);
 
+    bool came = false;
+    uint32_t last_came = 0;
+    const bool late = order_has("late");
+    if (late)
+        cpus_set_late(250000);
     for (uint32_t i = 0; madt && i < madt->cpu_count; i++) {
         const uint32_t id = madt->cpus[i].apic_id;
         if (id == cpu_number(&self))
             continue;
-        /* There can be hundreds of places that are off. The slowest CPU so far took 1 ms after the start. */
-        call = cpus_call_one(id, madt->cpus[i].enabled ? limit : 30000);
+        /* There can be hundreds of places that are off, and nobody is expected there. */
+        const bool off = believe && !madt->cpus[i].enabled;
+        call = cpus_call_one(id, CPUS_AFTER_INIT, late ? 200000 : off ? 30000 : limit);
         print("cpus way=each called=%u sent=%d arrived=%u reported=%u last_us=%lu\n", id, call.sent,
               call.arrived, call.reported, clock_microseconds(call.last));
         report_call("each", madt, &call);
+        for (uint32_t j = 0; j < call.reported && j < OTHERS_MOST; j++)
+            if (cpu_number(cpus_reported(j)) != id)
+                print("cpu-not-called called=%u id=%u\n", id, cpu_number(cpus_reported(j)));
+        if (call.reported) {
+            came = true;
+            last_came = id;
+        }
     }
+    if (came)
+        report_again(last_came);
 }
 
 /* PCI */

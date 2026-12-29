@@ -6,8 +6,8 @@
 
 #include "aml.h"
 
-/* Reads all names. Prints nothing. */
-void names_read(void);
+/* Reads all names. Prints nothing. False if there was no room for all: those before that are right. */
+bool names_read(void);
 const struct aml_names *names_get(void);
 
 /* Calls pci_add_root for each root of PCI whose bus is known without running AML, and prints all of them. */

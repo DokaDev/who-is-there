@@ -30,7 +30,7 @@ LIMIT = 40  # for one start, in seconds, the firmware included
 
 PCI, APIC, CPUS, OTHERS = "kernel/pci.c", "kernel/apic.c", "kernel/cpus.c", "kernel/others.S"
 PHYSICAL, POWER, REPORT, FIRMWARE = "kernel/physical.c", "kernel/power.c", "kernel/report.c", "kernel/firmware.c"
-NAMES = "kernel/names.c"
+NAMES, MAIN = "kernel/names.c", "kernel/main.c"
 
 
 class Mistake:
@@ -124,7 +124,7 @@ MISTAKES = [
     Mistake(CPUS, "call: first start left out",
             "result.sent = result.sent && send(all, id, begin_at_page);\n    clock_wait(200);", "clock_wait(200);",
             no_effect="one is enough for the CPUs of QEMU"),
-    Mistake(CPUS, "call: no wait after INIT", "    clock_wait(10000);\n", "",
+    Mistake(CPUS, "call: no wait after INIT", "    clock_wait(wait_us);\n", "",
             no_effect="the CPUs of QEMU are ready at once"),
     Mistake(CPUS, "call: page wrong by one", "(uint32_t)(low / PAGE);", "(uint32_t)(low / PAGE + 1);"),
     Mistake(CPUS, "call: reports of the last call stay", "    atomic_store(&reported, 0);\n", ""),
@@ -132,10 +132,22 @@ MISTAKES = [
     Mistake(CPUS, "call: count of arrivals stays", "    atomic_store(&start->arrived, 0);\n", ""),
     Mistake(CPUS, "call: waits for one report only", "count >= expected ||", "count >= 1 ||"),
     Mistake(CPUS, "call: does not wait", "count >= expected ||", "true ||"),
+    Mistake(CPUS, "call: a late one is not stopped", "        send(all, id, APIC_INIT);\n        clock_wait(CPUS_AFTER_INIT);\n",
+            "", on=("late",)),
+    Mistake(CPUS, "call: counts set to 0 after the wait only", "    clock_wait(wait_us);\n",
+            "    clock_wait(wait_us);\n    atomic_store(&reported, 0);\n    atomic_store(&others_tickets, 0);\n"
+            "    atomic_store(&start->arrived, 0);\n"),
     Mistake(REPORT, "each: also itself", "if (id == cpu_number(&self))\n", "if (id == UINT32_MAX)\n"),
     Mistake(REPORT, "each: places that are off left out", "if (id == cpu_number(&self))",
             "if (id == cpu_number(&self) || !madt->cpus[i].enabled)",
             no_effect="nobody comes from there"),
+
+    Mistake(REPORT, "MADT: missing one not noticed", '        print("madt-wrong there is none\\n");\n', "",
+            on=("no-madt",)),
+    Mistake(REPORT, "MADT: without an enabled CPU not noticed", "    if (!enabled)\n", "    if (false)\n",
+            on=("no-enabled",)),
+    Mistake(REPORT, "MADT: without the CPU that asks not noticed", "    if (!is_listed(madt, own))\n",
+            "    if (false)\n", on=("not-listed",)),
 
     # From the first instruction to C.
     Mistake(OTHERS, "start: caches stay off",
@@ -177,6 +189,7 @@ MISTAKES = [
     Mistake(NAMES, "names: devices below an If left out", "if (list[i].kind != AML_DEVICE ||",
             "if (list[i].kind != AML_DEVICE || list[i].conditional ||",
             no_effect="QEMU writes AML for the machine that it is, without an If around a device"),
+    Mistake(MAIN, "names: too little room not said", "    if (!all_names)\n", "    if (false)\n", on=("few-names",)),
     Mistake(PCI, "roots: bus 0 always too", "wanted[0] = search != PCI_ROOTS;", "wanted[0] = true;", on=("all", "old-second-root"),
             no_effect="it is the bus of a root on all of these machines"),
 
@@ -188,6 +201,9 @@ MISTAKES = [
             no_effect="ACPI asks for one"),
     Mistake(POWER, "reset: 0 written", "write8(&fadt->reset, fadt->reset_value);", "write8(&fadt->reset, 0);",
             on=("reset",)),
+    Mistake(POWER, "reset: register below 1 MiB not refused", "r->address < 0x100000", "false", on=("low-reset",)),
+    Mistake(POWER, "reset: the same, and the memory map not asked", "r->address < 0x100000", "false",
+            "physical_can_be_device(r->address, 2) ?", "true ?", on=("low-reset",)),
     Mistake(POWER, "reset: next port", "        out8((uint16_t)r->address, value);",
             "        out8((uint16_t)(r->address + 1), value);", on=("reset",)),
 ]

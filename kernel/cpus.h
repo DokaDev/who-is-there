@@ -38,9 +38,15 @@ struct cpu_call {
 /* Takes memory below 1 MiB and keeps it. False if there is none. */
 bool cpus_prepare(void);
 
-/* INIT, 10 ms, start, 200 us, start. Then waits until `expected` CPUs have reported or the limit is over. */
-struct cpu_call cpus_call_all(uint32_t expected, uint64_t limit_us);
-struct cpu_call cpus_call_one(uint32_t id, uint64_t limit_us);
+enum { CPUS_AFTER_INIT = 10000 }; /* us, as Intel's manual has it */
+
+/* INIT, `wait_us`, start, 200 us, start. Then waits until `expected` CPUs have reported or the limit is over.
+   Whoever has not reported by then is stopped, so that it cannot come during the next call. */
+struct cpu_call cpus_call_all(uint32_t expected, uint64_t wait_us, uint64_t limit_us);
+struct cpu_call cpus_call_one(uint32_t id, uint64_t wait_us, uint64_t limit_us);
+
+/* From now on every CPU that is called takes so much longer until it reports. */
+void cpus_set_late(uint64_t us);
 
 /* Who reported in the last call. */
 const struct cpu_numbers *cpus_reported(uint32_t i);

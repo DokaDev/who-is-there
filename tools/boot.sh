@@ -13,7 +13,15 @@
 #                     "letters" or "bytes" as well by that way. It is QEMU that says whether it went off
 #     reset           starts the machine again through the register in the FADT. It is QEMU that says whether it
 #                     did, and then ends
-#     triple-fault    starts it again by an exception without a handler. With tcg only
+# Words with something wrong on purpose, with tcg only:
+#     triple-fault    starts the machine again by an exception without a handler
+#     wrong           with off or reset: a value that does nothing. Has to be before them
+#     low-reset       the FADT says that the register for the reset is in memory below 1 MiB
+#     no-madt         there is no MADT
+#     no-enabled      no CPU in the MADT is enabled
+#     not-listed      the first CPU is not in the MADT
+#     late            each CPU that is called alone reports after the limit in time
+#     few-names       room for 100 names in AML
 # The options give the machine another shape, as in
 #   tools/boot.sh kvm "" -smp 4,sockets=2,cores=2,maxcpus=8 -device pcie-root-port,id=a,chassis=1
 # Runs on the host. The exit status is 0 only if the kernel reported success, or if the machine was switched off

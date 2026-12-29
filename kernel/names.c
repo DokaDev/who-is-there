@@ -2,19 +2,20 @@
 #include "names.h"
 
 #include "firmware.h"
+#include "order.h"
 #include "pci.h"
 #include "print.h"
 
-enum { MOST_NAMES = 8192, MOST_ROOTS = 32, DEEPEST = 32 };
+enum { MOST_NAMES = 4096, FEW_NAMES = 100, MOST_ROOTS = 32, DEEPEST = 32 };
 
 static struct aml_name list[MOST_NAMES];
 static struct aml_names names = {.list = list, .room = MOST_NAMES};
 
-void names_read(void) {
+bool names_read(void) {
     uint32_t count;
     const struct acpi_table *tables = firmware_aml(&count);
-    if (!aml_read(tables, count, &names, firmware_remarks()))
-        panic("AML has more than %u names", names.room);
+    names.room = order_has("few-names") ? FEW_NAMES : MOST_NAMES;
+    return aml_read(tables, count, &names, firmware_remarks());
 }
 
 const struct aml_names *names_get(void) { return &names; }

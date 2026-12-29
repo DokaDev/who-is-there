@@ -16,14 +16,21 @@ enum : uint16_t {
 
 static const char *const still_on = "nothing happened";
 
-/* Ports and memory, 8 or 16 bits. A register in the memory of a device is mapped each time it is used, which
-   is a few times in the life of a kernel. */
-static bool can_use(const struct acpi_register *r) {
-    if (r->address == 0 || r->offset != 0)
-        return false;
+/* Null if it can be used. Ports and memory, 8 or 16 bits. A register in the memory of a device is mapped each
+   time it is used, which is a few times in the life of a kernel. */
+static const char *why_not(const struct acpi_register *r) {
+    if (r->address == 0)
+        return "there is no register";
+    if (r->offset != 0)
+        return "the register does not begin at its first bit";
     if (r->space == ACPI_IN_PORTS)
-        return r->address <= UINT16_MAX;
-    return r->space == ACPI_IN_MEMORY && physical_can_be_device(r->address, 2);
+        return r->address <= UINT16_MAX ? nullptr : "there is no such port";
+    if (r->space != ACPI_IN_MEMORY)
+        return "the register is neither a port nor in memory";
+    /* Some real machines name a port and say that it is in memory. The map may call that place reserved. */
+    if (r->address < 0x100000)
+        return "the register is in memory below 1 MiB";
+    return physical_can_be_device(r->address, 2) ? nullptr : "the register is in ordinary memory";
 }
 
 static uint16_t read16(const struct acpi_register *r) {
@@ -65,14 +72,16 @@ const char *power_off(const struct acpi_fadt *fadt, uint8_t type_a, uint8_t type
     if (fadt->hardware_reduced)
         return "the machine has other registers than PM1";
     const struct acpi_register *a = &fadt->pm1a_control, *b = &fadt->pm1b_control;
-    if (!can_use(a) || (b->address && !can_use(b)))
-        return "the control register cannot be used";
+    if (why_not(a))
+        return why_not(a);
+    if (b->address && why_not(b))
+        return why_not(b);
     if (!turn_acpi_on(fadt))
         return "ACPI cannot be turned on";
     /* A wake that is still noted would end the sleep at once. Writing 1 clears it. */
-    if (can_use(&fadt->pm1a_event))
+    if (!why_not(&fadt->pm1a_event))
         write16(&fadt->pm1a_event, WAKE);
-    if (can_use(&fadt->pm1b_event))
+    if (!why_not(&fadt->pm1b_event))
         write16(&fadt->pm1b_event, WAKE);
     /* First the kind of sleep, then the same with the bit that begins it. */
     const uint16_t value_a = (uint16_t)((read16(a) & ~(SLEEP_TYPE | SLEEP)) | (type_a & 7) << 10);
@@ -91,8 +100,8 @@ const char *power_off(const struct acpi_fadt *fadt, uint8_t type_a, uint8_t type
 const char *power_reset(const struct acpi_fadt *fadt) {
     if (!fadt->can_reset)
         return "the table says that there is no register for it";
-    if (!can_use(&fadt->reset))
-        return "the register cannot be used";
+    if (why_not(&fadt->reset))
+        return why_not(&fadt->reset);
     write8(&fadt->reset, fadt->reset_value);
     clock_wait(1000000);
     return still_on;

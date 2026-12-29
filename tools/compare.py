@@ -12,12 +12,13 @@ import argparse
 import collections
 import sys
 
-from machine import ACCEL, HERE, SUCCESS, Failure, Machine
+from machine import ACCEL, HERE, SUCCESS, TCG_ONLY, Failure, Machine
 
 # CPUs and functions on PCI that the options ask for: known without asking anybody. `different` has the ways
 # that are expected not to find exactly what is there: (missing, too much). `order` is for the kernel, to leave
-# out a part that takes long and says nothing new.
-Shape = collections.namedtuple("Shape", "options cpus functions different order", defaults=[{}, ""])
+# out a part that takes long and says nothing new, or to do something else. `says` has the complaints that are
+# expected: how they begin, and how many there are.
+Shape = collections.namedtuple("Shape", "options cpus functions different order says", defaults=[{}, "", {}])
 
 SEARCHES = "every", "bridges", "roots", "rule"
 BRIDGES = "ports-bridges", "memory-bridges"
@@ -83,7 +84,30 @@ MACHINES = {
                  {"table-all": (0, 2), **{way: (2, 0) for way in BRIDGES}}),
     # A second serial port and no HPET: neither is on PCI.
     "serial": Shape("-machine q35,hpet=off -serial null", 1, 4),
+    # Every CPU that is called alone reports after the limit. It must not be taken for the next one.
+    "late": Shape("-smp 4", 4, 4, {"call-each": (3, 0)}, "late,cpus", {"cpu-lost way=each arrived=1 reported=0": 3}),
+    # Tables of the CPUs that cannot be right on a machine that runs.
+    "no-madt": Shape("-smp 2", 2, 4, {"table-enabled": (2, 0), "table-all": (2, 0), "call-each": (1, 0)},
+                     "no-madt,cpus", {"madt-wrong there is none": 1, "cpu-not-listed way=all id=1": 1,
+                                      "0 places in the table, 2 in QEMU": 1}),
+    "no-enabled": Shape("-smp 2", 2, 4, {"table-enabled": (2, 0)}, "no-enabled,cpus",
+                        {"madt-wrong no CPU is enabled": 1}),
+    "not-listed": Shape("-smp 2", 2, 4, {"table-enabled": (1, 1), "table-all": (1, 1)}, "not-listed,cpus",
+                        {"madt-wrong the CPU that asks is not in it: id=0": 1}),
+    # Room for 100 names in AML: the second root and most devices are not among them. Everything else goes on.
+    "few-names": Shape("-device pxb-pcie,id=a,bus_nr=128,bus=pcie.0 "
+                       "-device pcie-root-port,id=b,bus=a,chassis=1 -device virtio-net-pci,bus=b", 1, 7,
+                       {"names": (7, 0), **{way: (2, 0) for way in (*BRIDGES, "ports-roots", "memory-roots")}},
+                       "few-names", {"remark AML has more names than the 100 that there is room for": 1}),
+    # All 42 DSDTs of q35 and pc that QEMU has for its own tests say 0 for off. That the value matters shows only
+    # in off-wrong: with 7 nothing happens.
     "reset": Shape("", 1, 4, {}, "reset"),
+    # The same registers with a value that does nothing: then it is the value that resets and switches off.
+    "reset-wrong": Shape("", 1, 4, {}, "wrong,reset", {"PANIC reset: nothing happened": 1}),
+    "off-wrong": Shape("", 1, 4, {}, "wrong,off", {"PANIC off: nothing happened": 1}),
+    # The port of the reset register, said to be in memory, as in some real machines.
+    "low-reset": Shape("", 1, 4, {}, "low-reset,reset",
+                       {"remark table=FACP": 1, "PANIC reset: the register is in memory below 1 MiB": 1}),
     "off-letters": Shape("", 1, 4, {}, "off,letters"),
     "off-bytes": Shape("", 1, 4, {}, "off,bytes"),
     "off-names": Shape("", 1, 4, {}, "off"),
@@ -131,6 +155,7 @@ class Comparison:
         self.limit = limit
         self.accesses = ["ports"] if "-machine pc" in MACHINES[name].options else ["ports", "memory"]
         self.name, self.accel, self.shape, self.failed = name, accel, MACHINES[name], False
+        self.said = collections.Counter()
 
     def line(self, way, there, found, note=""):
         """`found` may have something twice."""
@@ -145,8 +170,21 @@ class Comparison:
         print(f"{text}  {note}".rstrip(), flush=True)
 
     def wrong(self, text):
+        for beginning in self.shape.says:
+            if text.startswith(beginning):
+                self.said[beginning] += 1
+                return
         self.failed = True
         print(f"{self.name:16}{self.accel:5}UNEXPECTED {text}", flush=True)
+
+    def check_said(self):
+        for beginning, times in self.shape.says.items():
+            if self.said[beginning] == times:
+                print(f"{self.name:16}{self.accel:5}as expected, {times} times: {beginning}", flush=True)
+            else:
+                self.failed = True
+                print(f"{self.name:16}{self.accel:5}UNEXPECTED {self.said[beginning]} instead of {times} times: "
+                      f"{beginning}", flush=True)
 
     def check_ways(self, tried, expected):
         """A way that was left out finds nothing wrong."""
@@ -174,6 +212,9 @@ class Comparison:
         for way in "all", "each":
             took = [int(fields(line)["last_us"]) for line in lines if line.startswith(f"cpus way={way} ")]
             self.line(f"call-{way}", there, ways["self"] + ways[way], f"{max(took, default=0)} us")
+        again = [fields(line) for line in lines if line.startswith("cpus way=again ")]
+        if len(again) != bool(ways["each"]) or any(call["came"] != call["times"] for call in again):
+            self.wrong(f"called again and again: {again}")
         self.compare_topology(lines, answer["cpus"], ways["self"] + ways["all"])
         if len(table) != len(answer["places"]):
             self.wrong(f"{len(table)} places in the table, {len(answer['places'])} in QEMU")
@@ -245,6 +286,14 @@ class Comparison:
                 log.parent.mkdir(exist_ok=True)
                 log.write_text("\n".join(machine.lines) + "\n")
         lines = machine.lines
+        for line in lines:
+            if line.startswith(("remark ", "madt-wrong", "cpu-", "bases-not-put-back", "cpus no memory", "apic ",
+                                "PANIC")) and not line.startswith("apic address=fee00000 x2="):
+                self.wrong(line)
+        self.compare(machine, lines)
+        self.check_said()
+
+    def compare(self, machine, lines):
         if machine.expected_end() != SUCCESS:
             found = [line for line in lines if line.startswith("off way=")]
             self.line("end", {machine.expected_end()}, [machine.end()], "; ".join(found))
@@ -260,15 +309,12 @@ class Comparison:
         self.compare_names(lines, before)
         if before["pci"] != after["pci"]:
             self.wrong("PCI is not as it was before the kernel looked")
-        for line in lines:
-            if line.startswith(("remark ", "cpu-", "bases-not-put-back", "cpus no memory", "apic ")) and \
-                    not line.startswith("apic address=fee00000 x2="):
-                self.wrong(line)
 
 
 def main():
-    if sys.argv[1:] == ["list"]:
-        print("\n".join(MACHINES))
+    if sys.argv[1:2] == ["list"]:
+        print("\n".join(name for name, shape in MACHINES.items()
+                        if sys.argv[2:] == ["tcg"] or not TCG_ONLY & set(shape.order.split(","))))
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("accel", choices=ACCEL)

@@ -3,7 +3,7 @@
 # Start the machines of tools/compare.py one after the other and compare what the kernel finds with what QEMU
 # says is there:
 #   tools/compare.sh [kvm|tcg] [MACHINE...]
-# Without names all of them. Runs on the host. BUILD=no starts what was built before. If other things start
+# Without names all of them; those with something wrong on purpose are for tcg only. Runs on the host. BUILD=no starts what was built before. If other things start
 # virtual machines too, BOOT_LOCK can name a file that is locked during each start.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -12,7 +12,7 @@ accel=${1:-kvm}
 [ "${BUILD:-yes}" = no ] || "$root/tools/build.sh"
 cd "$root/first-light"
 compare=build/who-is-there/compare.py
-[ "$#" -gt 0 ] || set -- $(./dev python3 "$compare" list)
+[ "$#" -gt 0 ] || set -- $(./dev python3 "$compare" list "$accel")
 printf '%-16s%-5s%-18s%4s%6s%8s%9s\n' machine "" way there found missing "too much"
 failed=""
 for name in "$@"; do

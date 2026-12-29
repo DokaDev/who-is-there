@@ -47,6 +47,7 @@ static struct cpu_state states[OTHERS_MOST];
 static _Atomic uint32_t reported;
 static uint64_t low;
 static struct others_start *start;
+static uint64_t late_us;
 
 struct cpu_numbers cpu_read_numbers(void) {
     const uint32_t last = cpuid(0, 0).a, last_extended = cpuid(0x80000000, 0).a;
@@ -73,6 +74,8 @@ static struct cpu_state read_state(void) {
 
 void others_main(uint32_t ticket) {
     exceptions_init_other();
+    if (late_us)
+        clock_wait(late_us);
     reports[ticket] = cpu_read_numbers();
     states[ticket] = read_state();
     atomic_fetch_add(&reported, 1);
@@ -130,7 +133,9 @@ static bool send(bool all, uint32_t id, uint32_t what) {
     return all ? apic_call_all_others(what) : apic_call(id, what);
 }
 
-static struct cpu_call call(bool all, uint32_t id, uint32_t expected, uint64_t limit_us) {
+static struct cpu_call call(bool all, uint32_t id, uint32_t expected, uint64_t wait_us, uint64_t limit_us) {
+    /* Before INIT and not after the wait: QEMU without KVM keeps the second start of the last call for a CPU
+       that had already begun, and INIT then lets it begin at once. */
     atomic_store(&reported, 0);
     atomic_store(&others_tickets, 0);
     atomic_store(&start->arrived, 0);
@@ -138,7 +143,7 @@ static struct cpu_call call(bool all, uint32_t id, uint32_t expected, uint64_t l
     const uint32_t begin_at_page = APIC_START | (uint32_t)(low / PAGE);
     const uint64_t begin = read_tsc(), limit = clock_ticks(limit_us);
     result.sent = send(all, id, APIC_INIT);
-    clock_wait(10000);
+    clock_wait(wait_us);
     result.start = read_tsc() - begin;
     result.sent = result.sent && send(all, id, begin_at_page);
     clock_wait(200);
@@ -156,14 +161,23 @@ static struct cpu_call call(bool all, uint32_t id, uint32_t expected, uint64_t l
         pause();
     }
     result.arrived = atomic_load(&start->arrived);
+    /* Whoever comes later would take a place, a stack and a line in the list of the next call. */
+    if (result.reported < expected) {
+        send(all, id, APIC_INIT);
+        clock_wait(CPUS_AFTER_INIT);
+    }
     return result;
 }
 
-struct cpu_call cpus_call_all(uint32_t expected, uint64_t limit_us) {
-    return call(true, 0, expected, limit_us);
+struct cpu_call cpus_call_all(uint32_t expected, uint64_t wait_us, uint64_t limit_us) {
+    return call(true, 0, expected, wait_us, limit_us);
 }
 
-struct cpu_call cpus_call_one(uint32_t id, uint64_t limit_us) { return call(false, id, 1, limit_us); }
+struct cpu_call cpus_call_one(uint32_t id, uint64_t wait_us, uint64_t limit_us) {
+    return call(false, id, 1, wait_us, limit_us);
+}
+
+void cpus_set_late(uint64_t us) { late_us = us; }
 
 const struct cpu_numbers *cpus_reported(uint32_t i) { return &reports[i]; }
 

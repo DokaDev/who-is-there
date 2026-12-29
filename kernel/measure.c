@@ -25,9 +25,9 @@ static void print_samples(const char *what, const char *part, uint32_t count, ui
         samples[at] = sample;
     }
     const uint64_t million = 1000000, per_ms = clock_ticks_per_ms();
-    print("measure what=%s%s times=%u found=%u least=%lu median=%lu ninth=%lu\n", what, part, count, found,
-          samples[0] * million / per_ms, samples[count / 2] * million / per_ms,
-          samples[(uint64_t)count * 9 / 10] * million / per_ms);
+    print("measure what=%s%s times=%u found=%u least=%lu median=%lu ninth=%lu most=%lu\n", what, part, count,
+          found, samples[0] * million / per_ms, samples[count / 2] * million / per_ms,
+          samples[(uint64_t)count * 9 / 10] * million / per_ms, samples[count - 1] * million / per_ms);
 }
 
 /* A count that changes from one time to the next would make the times mean different things. */
@@ -70,17 +70,34 @@ static void measure_pci(const struct pci_access *access) {
     print_samples(access->name, "-bases", 101, found.count);
 }
 
-/* From the first "start" to the last report: the wait after INIT is the same for all and only waiting. */
+static void measure_one(uint32_t id, uint64_t wait_us, const char *part) {
+    for (uint32_t i = 0; i < 101; i++) {
+        const struct cpu_call call = cpus_call_one(id, wait_us, 1000000);
+        if (call.reported != 1)
+            panic("call-one%s: number %u of these: sent %d, %u began, %u reported", part, i, call.sent,
+                  call.arrived, call.reported);
+        samples[i] = call.last;
+    }
+    print_samples("call-one", part, 101, 1);
+}
+
+/* All and each: from the first "start" to the last report, since the wait after INIT is the same for all and
+   only waiting. One: from INIT to its report, with that wait and without it. */
 static void measure_calls(void) {
     const struct acpi_madt *madt = firmware_madt();
     const uint32_t own = apic_id();
-    uint32_t others = 0;
+    uint32_t others = 0, one = 0;
     for (uint32_t i = 0; madt && i < madt->cpu_count; i++)
-        others += madt->cpus[i].enabled && madt->cpus[i].apic_id != own;
+        if (madt->cpus[i].enabled && madt->cpus[i].apic_id != own) {
+            others++;
+            one = madt->cpus[i].apic_id;
+        }
     if (!others || !cpus_prepare())
         return;
+    measure_one(one, CPUS_AFTER_INIT, "-10ms");
+    measure_one(one, 0, "-0ms");
     for (uint32_t i = 0; i < 101; i++) {
-        const struct cpu_call call = cpus_call_all(others, 1000000);
+        const struct cpu_call call = cpus_call_all(others, CPUS_AFTER_INIT, 1000000);
         check_same("call-all", others, call.reported);
         samples[i] = call.last - call.start;
     }
@@ -90,7 +107,7 @@ static void measure_calls(void) {
         for (uint32_t c = 0; c < madt->cpu_count; c++) {
             if (!madt->cpus[c].enabled || madt->cpus[c].apic_id == own)
                 continue;
-            const struct cpu_call call = cpus_call_one(madt->cpus[c].apic_id, 1000000);
+            const struct cpu_call call = cpus_call_one(madt->cpus[c].apic_id, CPUS_AFTER_INIT, 1000000);
             check_same("call-each", 1, call.reported);
             samples[i] += call.last - call.start;
         }
