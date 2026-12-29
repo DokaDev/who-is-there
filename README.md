@@ -35,7 +35,7 @@ CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
 - All entries of the MADT: too many as soon as the machine has places for CPUs that are not there. With 3 CPUs in 8 places it is 5 too many. In the tables of QEMU, version 3 of the MADT, the flags of these entries are 0.
 - To start all others with one message, without any table: exactly the CPUs that are there. The last one had reported 10.4 to 10.6 ms after the first message, 10 ms of it are the wait that belongs to the start.
 - To start each number of the table by itself: the same. An empty place does not answer, so each one costs the whole limit in time.
-- Numbers from 255 on, tried with 0, 254, 255 and 299 in a machine with 300 places: the same results. The firmware had already switched the interrupt controller of the first CPU to numbers of 32 bits. If only the first CPU is switched and the others are not, they are still reached.
+- Numbers from 255 on, tried with 0, 254, 255 and 299 in a machine with 300 places: the same results. The firmware had already switched the interrupt controller of the first CPU to numbers of 32 bits. If only the first CPU is switched and the others are not, they are still reached, tried with 6 CPUs.
 
 PCI, 4 to 15 functions:
 
@@ -55,11 +55,16 @@ Reset through the register and the value that the FADT names: works, with KVM an
 Broken tables, 225,256 cases, every one compared with what was read before the change ([broken-tables.md](docs/broken-tables.md)):
 
 - No case led to an access outside of a table or to a loop without an end.
-- With the checksum left wrong, other values without a remark came out in 18 of 112,680 cases, all of them changes of several bytes whose sum is right by chance.
-- With the checksum made right again it is 17,498 of 107,847. Mostly numbers and addresses that are as good as any other: the table alone cannot show that they are wrong.
+- With the checksum left wrong, other values without a remark came out in 16 of 112,680 cases, all of them changes of several bytes whose sum is right by chance.
+- With the checksum made right again it is 17,412 of 107,847. Mostly numbers and addresses that are as good as any other: the table alone cannot show that they are wrong.
 - An entry that is missing is never noticed.
 
-Tables of 785 real machines: 27 of 19,270 checksums are wrong, none of them in a table that this library reads.
+Tables of 785 real machines ([real-tables.md](docs/real-tables.md)):
+
+- 3,170 data tables, 31,463 lines of values: the same as `iasl` reads.
+- 408 machines have more entries for CPUs than CPUs that are enabled, 241 have gaps between the numbers. To count entries, or to take the numbers from 0 up, would be wrong there.
+- 27 of 19,270 checksums are wrong, none in a table on CPUs, PCI or switching off.
+- 3 machines say that their reset register, a port, is in memory. To follow the table would write into ordinary memory.
 
 ## To repeat
 

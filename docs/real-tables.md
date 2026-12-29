@@ -1,0 +1,51 @@
+# Tables of real machines
+
+From the [collection linuxhw/ACPI](https://github.com/linuxhw/ACPI) (CC-BY-4.0) at commit `d6d30c6`: 785 machines, sent in by users of Linux. 435 notebooks, 275 desktops, 20 servers, the rest other kinds. The tables are not in this repository. [fetch.sh](../tools/real/fetch.sh) gets them, [take-apart.py](../tools/real/take-apart.py) makes one file of each table.
+
+For 662 machines the bytes of all tables are there. For the other 123 the tables that hold data have their bytes, and AML is there as source only.
+
+What cannot be seen in this collection:
+
+- A wrong length of a table: the program that made the dumps copies as many bytes as the table says.
+- For most machines, which tables the root table names and in which order. 52 have an RSDP.
+- Tables with licence data of the machine are left out on purpose.
+
+## Read by the library and by iasl
+
+3,170 tables (MADT, FADT, MCFG, HPET, SRAT), 31,463 lines of values: no difference. One SRAT more is not compared, `iasl` does not get through it: 16 zero bytes lie between two entries (998589835EA1). The library stops at the same place.
+
+## Checksums
+
+Of 19,270 tables that have one, 27 are wrong:
+
+| table | wrong | of |
+|---|---|---|
+| OEMB | 16 | 27 |
+| GSCI | 5 | 7 |
+| TAMG | 3 | 3 |
+| UEFI | 2 | 610 |
+| SSDT | 1 | 8,756 |
+
+None in the tables that say something about CPUs, PCI or switching off, and none in a DSDT.
+
+## CPUs
+
+- 408 of 785 machines have more entries for CPUs in the MADT than CPUs that are enabled. The most: 96 enabled, 224 entries.
+- In none of them is an entry marked as "can be enabled later".
+- 241 have gaps between the numbers of their enabled CPUs, 24 have no CPU with the number 0. The highest number is 231.
+- 9 have only entries of the new form with numbers of 32 bits, 5 have both forms. No CPU is enabled in both.
+- 5 machines have two MADTs. The counts here are from the first one.
+- 161 entries on 7 machines have a type that the library does not know: 127 on 6 of them, 255 on one.
+
+So a kernel that counts entries is wrong on about half of these machines, and one that takes the numbers from 0 up without a gap on about a third.
+
+## PCI
+
+781 machines have an MCFG, each with one range, all for segment 0. The range covers 256 buses on 381 machines, 64 on 247, 128 on 107, the other 46 between 3 and 252.
+
+## Registers
+
+- 32 FADTs are shorter than their version has to be.
+- 15 FADTs name two different addresses for the FACS. None names two for the DSDT.
+- 3 machines have the reset register at 0xcf9 in memory. It is a port. 2 of them say that it can be used for a reset (2BCF481E15A0, E4A738095425). A kernel that follows the table writes into ordinary memory there. The library remarks every register in memory below 1 MiB.
+- 8 machines have the registers of the reduced form in place of PM1. 7 of them have the one for sleep at port 0x405, one names none.

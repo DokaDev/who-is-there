@@ -10,11 +10,11 @@ A *value* is what a kernel would use: numbers of CPUs, addresses, registers. Len
 
 | checksum | cases | same values, no remark | same values, remark | other values, remark | other values, no remark | share of the last |
 |---|---|---|---|---|---|---|
-| as it was, so wrong | 112,680 | 4,818 | 30,681 | 77,163 | 18 | 0 % |
-| made right again | 107,847 | 15,689 | 17,684 | 56,976 | 17,498 | 16 % |
+| as it was, so wrong | 112,680 | 4,818 | 30,683 | 77,163 | 16 | 0 % |
+| made right again | 107,847 | 15,689 | 17,686 | 57,060 | 17,412 | 16 % |
 | none (FACS) | 4,729 | 2,059 | 0 | 1,152 | 1,518 | 32 % |
 
-- Every change of a single byte makes the checksum wrong, so it is noticed in every table that has one. The 18 cases that are not are changes of several bytes whose sum is right by chance.
+- Every change of a single byte makes the checksum wrong, so it is noticed in every table that has one. The 16 cases that are not are changes of several bytes whose sum is right by chance.
 - Same values and no remark with a wrong checksum: mostly the RSDT of q35. It is not looked at because there is a good XSDT.
 - The FACS has no checksum.
 - The shares depend on which changes are made. They are not a measure of tables in real machines.
@@ -25,20 +25,20 @@ What is left if the checksum is made right again after the change. That is a tab
 
 | change, checksum made right | cases | same values, no remark | same values, remark | other values, remark | other values, no remark | share of the last |
 |---|---|---|---|---|---|---|
-| one byte: each bit turned over, all 0, all 1 | 42,137 | 6,352 | 12,410 | 11,957 | 11,418 | 27 % |
+| one byte: each bit turned over, all 0, all 1 | 42,137 | 6,352 | 12,410 | 12,002 | 11,373 | 27 % |
 | an address set to a special place | 467 | 103 | 11 | 305 | 48 | 10 % |
-| 1 to 8 bytes at random | 51,873 | 9,060 | 4,439 | 33,366 | 5,008 | 10 % |
+| 1 to 8 bytes at random | 51,873 | 9,060 | 4,439 | 33,407 | 4,967 | 10 % |
 | every length | 4,850 | 90 | 410 | 4,042 | 308 | 6 % |
 | an entry taken out | 321 | 13 | 0 | 0 | 308 | 96 % |
 | an entry twice | 321 | 71 | 231 | 19 | 0 | 0 % |
 | length of an entry | 2,121 | 0 | 55 | 2,066 | 0 | 0 % |
-| type of an entry | 5,757 | 0 | 128 | 5,221 | 408 | 7 % |
+| type of an entry | 5,757 | 0 | 130 | 5,219 | 408 | 7 % |
 
 | one byte changed, checksum made right | cases | same values, no remark | same values, remark | other values, remark | other values, no remark | share of the last |
 |---|---|---|---|---|---|---|
 | RSDP | 493 | 153 | 145 | 195 | 0 | 0 % |
 | RSDT | 1,039 | 781 | 0 | 254 | 4 | 0 % |
-| FADT | 3,297 | 1,563 | 138 | 952 | 644 | 20 % |
+| FADT | 3,297 | 1,563 | 138 | 997 | 599 | 18 % |
 | MADT | 32,734 | 933 | 11,648 | 9,808 | 10,345 | 32 % |
 | XSDT | 754 | 243 | 75 | 433 | 3 | 0 % |
 | SRAT | 2,754 | 2,167 | 296 | 166 | 125 | 5 % |
@@ -58,6 +58,6 @@ So a kernel can rely on a remark as a sign that something is wrong, and not on t
 
 ## Random input
 
-A fuzzer that sees which lines were reached ([fuzz.c](../tests/fuzz.c)) ran for 60 s, 638,850 inputs with seed 1, and found nothing in the library. Its inputs reached 97 % of the lines.
+A fuzzer that sees which lines were reached ([fuzz.c](../tests/fuzz.c)) ran for a minute at a time, up to 638,850 inputs, and found nothing in the library. Its inputs reached 97 % of the lines.
 
-To see what that is worth, six mistakes were put into copies of the library, one in each. The fuzzer found four of them within 12 s and one within 7 s. One it did not find in 30 s: a list in the MCFG that reads its last entry over the end of the table if the length does not fit. The changes above, which go through every length in turn, find this one.
+To see what that is worth, six mistakes were put into copies of the library, one in each. The fuzzer found four of them within 12 s and one within 7 s. One it did not find in 30 s: a list in the MCFG that reads its last entry over the end of the table if the length does not fit. The changes above, which go through every length in turn, find this one at once. The MCFG had only been a small part of one large first input. With an input of its own the fuzzer needs less than 20 s.
