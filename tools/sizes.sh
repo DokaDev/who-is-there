@@ -39,7 +39,8 @@ size "off: names" aml_read acpi_off_by_names
 size "roots of PCI from the names" aml_read aml_read_roots
 size "off and roots from the names" aml_read acpi_off_by_names aml_read_roots
 size "off: run" aml_start acpi_off_by_running
-size "names read and AML run, off, roots, any call" aml_read aml_read_roots aml_start aml_run aml_element acpi_off_by_running
+size "names read and AML run, off, roots, any call" aml_read aml_read_roots aml_start aml_run aml_element aml_find_buses \
+    acpi_off_by_running
 size "kernel: CPUs called" cpus_prepare cpus_call_all cpus_call_one
 size "kernel: search of PCI, all ways of it" pci_search
 size "kernel: search of PCI and base addresses" pci_search pci_read_bases

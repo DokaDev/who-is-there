@@ -2,9 +2,9 @@
 
 `make times` and `make sizes`. Commit `9299832`, 2026-12-29. A machine of QEMU 10.0.13 with 4 CPUs and 4 functions on PCI, on one AMD CPU. With KVM 10 starts, without 5; whatever runs AML 4 times as many.
 
-A kernel goes each way once while it starts, so the first time in a start is what it costs there. Then it is done up to 1,000 times more in the same start. *First* is the median of the first times, *median* the median of the medians of all starts. A lowest and a highest median that are far apart show how much the starts differ. The order is the one of the tables below, but for running, which has starts of its own. What came before has already filled caches, so the first time is no cold start.
+A kernel goes each way once while it starts, so the first time in a start is what it costs there. Then it is done up to 1,000 times more in the same start. *First* is the median of the first times, *median* the median of the medians of all starts. A lowest and a highest median that are far apart show how much the starts differ. The order is the one of the tables below, but for running, which has starts of its own, and for PCI: there all ways through ports come first, then all through memory. What came before has already filled caches, so the first time is no cold start.
 
-The part with KVM was taken twice, since the server was not quiet when the first one began. Both are alike: the medians differ by 6 % at most, 18 of the 23 first times too. The other five differ by up to 23 %, so only the first digit of a first time says something. This is the second one.
+The part with KVM was taken twice, since the server was not quiet when the first one began. Both are alike: the medians differ by 5 % at most, 18 of the 23 first times too. The other five differ by 5 to 24 %, so only the first digit of a first time says something. This is the second one. During it the load of the server went up once for a moment.
 
 ## Tables and AML
 
@@ -50,9 +50,9 @@ The part with KVM was taken twice, since the server was not quiet when the first
 | ports: addresses and sizes of the 4 functions | 3.5 ms | 3.4 ms | 2.7 ms to 3.7 ms | 2.1 ms | 1 ms |
 | memory: addresses and sizes of the 4 functions | 2.3 ms | 1.9 ms | 1.6 ms to 2.1 ms | 1.9 ms | 950 us |
 
-- With KVM each access leaves the virtual machine, and that is most of what is measured here: without KVM the search along the bridges takes 12 us in place of 1.1 ms. How long a real PCI takes to answer cannot be seen here.
-- Through memory it takes about 0.6 of the time that it takes through ports, where two accesses are needed for each value.
-- All places take about 1,500 times as long as the way along the bridges, and find the same 4.
+- This says nothing about hardware: without KVM the search along the bridges takes 12 us in place of 1.1 ms. Most of the time with KVM is probably the way out of the virtual machine and back at each access, which was not counted.
+- With KVM it takes about 0.6 of the time through memory: through ports two accesses are needed for each value. Without KVM memory is the slower one, 1.7 to 2.6 times in the median of a search.
+- With KVM all places take about 1,400 to 1,500 times as long as the way along the bridges, and find the same 4.
 
 ## Code
 
@@ -70,7 +70,7 @@ Bytes, only the functions that a way needs, with all that they call. What two wa
 | roots of PCI from the names | 10,603 | 3,864 |
 | off and roots from the names | 10,955 | 3,864 |
 | off: run | 39,893 | 6,428 |
-| names read and AML run, off, roots, any call | 45,413 | 6,684 |
+| names read and AML run, off, roots, any call | 45,717 | 6,684 |
 | kernel: CPUs called | 4,802 | 460 |
 | kernel: search of PCI, all ways of it | 962 | 0 |
 | kernel: search of PCI and base addresses | 2,105 | 0 |
