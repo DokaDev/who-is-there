@@ -47,6 +47,9 @@ CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
 - To start all others with one message, without any table: exactly the CPUs that are there. The last one had reported 10.4 to 10.6 ms after the first message, 10 ms of it are the wait that belongs to the start.
 - To start each number of the table by itself: the same. An empty place does not answer, so each one costs the whole limit in time.
 - Numbers from 255 on, tried with 0, 254, 255 and 299 in a machine with 300 places: the same results. The firmware had already switched the interrupt controller of the first CPU to numbers of 32 bits. If only the first CPU is switched and the others are not, they are still reached, tried with 6 CPUs.
+- A CPU that answers after the limit answers into the next call, and is taken for another one there. So whoever is missing at the end of a call is stopped again with INIT. Tried with 3 CPUs that come 50 ms too late: none is counted for another number.
+- Counts have to be cleared before INIT, not between INIT and the start. In QEMU without KVM the second start message of a call can stay over for a CPU that already runs, and the next INIT lets it begin at once. With the counts cleared too late this CPU was lost, once in 3 to 20 calls. To call each CPU once or twice had not shown it, to call one a hundred times in a row does.
+- A MADT that cannot be right, tried with 2 CPUs and without KVM: none at all, no CPU enabled, the CPU that asks not in it. The kernel notices all three, as it runs on a CPU itself, and the message to all others still finds everybody.
 
 PCI, 4 to 16 functions:
 
@@ -63,11 +66,11 @@ PCI, 4 to 16 functions:
 
 The times are from single starts while other things ran, final ones follow.
 
-Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which is not run yet. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there.
+Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which is not run yet. If the list for the names is too small, what was cut off looks as if it were not there: with room for 100 names the first PCI root had 255 for its last bus in place of 127. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there.
 
 Reset through the register and the value that the FADT names: works, with KVM and TCG. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 
-Off, with the registers of the FADT and the value of `_S5_`, looked for by its name in the bytes: works on both kinds of machine, with KVM and TCG. The value is 0 there, so this shows that the registers and the order are right and not that the value is.
+Off, with the registers of the FADT and the value of `_S5_`, looked for by its name in the bytes: works on both kinds of machine, with KVM and TCG. The value is 0 on all of them. With 7 in its place the machine stays on, and so it does with a wrong value for the reset.
 
 The value was looked for in the tables of 662 real machines, too ([real-tables.md](docs/real-tables.md)). To look for the name in all tables gives the value that the reference implementation evaluates on all of them. Only in the DSDT, it is missing on 3. Seven different pairs of values occur, so a kernel cannot carry a fixed one.
 
