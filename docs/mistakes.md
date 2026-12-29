@@ -23,7 +23,7 @@ A single mistake is put into a copy of the kernel, the machine is started, and t
 - 53 of the 97 are noticed on the machine that has everything, 15 on another one, for example with a CPU that comes late or with a table that is wrong, and 29 on one that runs AML.
 - Of these 29, 10 are noticed on the machines with the table written by hand ([own.asl](../tools/own.asl)), and 1 on the one with too little room for values. Whether others would have noticed them was not tried.
 - 4 are noticed only because the machine did not come to an end in 40 s: this CPU called too, the number of the called CPU in the wrong byte, that number written after the command, and each CPU of the table called with this one among them.
-- One had been in the kernel for real for a while before this commit: the counts are cleared after INIT and not before. No machine noticed, and a CPU was lost now and then. Since then one CPU is called a hundred times in a row.
+- One was a real one, made while the kernel was changed and found before it was committed: the counts were cleared after INIT and not before. The comparison did not notice it. A trial of the times without KVM did, a CPU was lost once in 3 to 20 calls. Since then one CPU is called a hundred times in a row.
 - Another one showed a weak place beside it: with the value for off taken from the names, nothing had started AML, and the call of `_PTS` followed a null pointer. The call now starts AML by itself or says that it cannot be run.
 
 No effect, and not noticed on the machines that they ran on:
@@ -54,8 +54,8 @@ No effect, and not noticed on the machines that they ran on:
 | run: _BBN of a root left out | _CRS names the first bus, too |
 | run: off by the names instead | both ways find the same value |
 
-- The reasons follow from how QEMU and these machines are made. Only the two about the ROM were looked at one by one in the machine.
-- Some would matter on real hardware: a single start message, no wait after INIT, registers of devices mapped with caches. No machine here can show that.
+- The reasons follow from how QEMU and these machines are made. Only two were looked at one by one in the machine: the old value of the ROM, and the ROM of a bridge at the place of the others.
+- Some could matter on real hardware: a single start message, no wait after INIT, registers of devices mapped with caches. No machine here can show that.
 
 ## In the library
 
