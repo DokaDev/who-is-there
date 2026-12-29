@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+.PHONY: check test kernel boot clean
+
+# Everything except the virtual machine.
+check: test kernel
+
+# The first line gets the tables of QEMU, which are not in this repository, and checks their hashes.
+test:
+	tests/fetch.sh
+	./dev tests/run.sh
+
+kernel:
+	./dev make -C kernel -j2
+
+# In QEMU with the loader of first-light. Needs /dev/kvm; tools/boot.sh tcg does not.
+boot:
+	tools/boot.sh kvm
+
+clean:
+	rm -rf build first-light/build/who-is-there

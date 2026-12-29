@@ -2,7 +2,7 @@
 
 Research notes: how a kernel finds out which CPUs and devices a machine has, and what happens if the tables of the firmware are wrong, x86_64.
 
-2026-12-29: started. Nothing is tried yet.
+Started 2026-12-29, not finished.
 
 ## Questions
 
@@ -24,5 +24,20 @@ Not looked at: drivers for what is found, devices that come and go while the mac
 - There is a [collection of tables](https://github.com/linuxhw/ACPI) of 1447 real machines as text. For tables that hold only data the bytes are in it. AML is there as source and has to be compiled again.
 
 What is to be tried and how: [plan.md](docs/plan.md).
+
+## From trying
+
+- PCI in a machine with 10 functions, two of them behind a second root: to follow the bridges from bus 0 asks 71 places and misses these two. To ask all buses, and the functions 1 to 7 only where function 0 says that there are more, asks 8199 places and finds all, as does asking all 65536.
+
+## To repeat
+
+Needs podman, for the machine also `/dev/kvm`.
+
+```sh
+git submodule update --init
+make check                 # library and its tests, build of the kernel
+make boot                  # the kernel in QEMU
+tools/boot.sh tcg          # the same without KVM
+```
 
 GPL-2.0-or-later.
