@@ -74,6 +74,8 @@ Off, with the registers of the FADT and the value of `_S5_`, looked for by its n
 
 The value was looked for in the tables of 662 real machines, too ([real-tables.md](docs/real-tables.md)). To look for the name in all tables gives the value that the reference implementation evaluates on all of them. Only in the DSDT, it is missing on 3. Seven different pairs of values occur, so a kernel cannot carry a fixed one.
 
+Mistakes put into the kernel on purpose ([mistakes.md](docs/mistakes.md)): of 87 the comparison with QEMU notices 67, the other 20 change nothing that could be seen there.
+
 Broken tables, 225,256 cases, every one compared with what was read before the change ([broken-tables.md](docs/broken-tables.md)):
 
 - No case led to an access outside of a table or to a loop without an end.
