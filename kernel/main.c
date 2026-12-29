@@ -6,6 +6,7 @@
 #include "firmware.h"
 #include "order.h"
 #include "physical.h"
+#include "power.h"
 #include "print.h"
 #include "report.h"
 #include "serial.h"
@@ -56,7 +57,12 @@ void kernel_main(const struct boot_info *info) {
     }
 
     firmware_read(info->rsdp_addr);
+    if (order_has("reset")) {
+        print("reset\n");
+        panic("reset: %s", firmware_fadt() ? power_reset(firmware_fadt()) : "no FADT");
+    }
     report_ask();
+    report_cpus();
     report_pci();
     report_ask();
 

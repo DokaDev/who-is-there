@@ -86,7 +86,7 @@ bool pci_map_memory(uint16_t segment, uint64_t address, uint8_t first, uint8_t l
         return false;
     uint64_t start = address + ((uint64_t)first << 20);
     uint64_t size = (uint64_t)(last - first + 1) << 20;
-    if (start % (1 << 20) != 0 || physical_has_memory(start, size))
+    if (start % (1 << 20) != 0 || !physical_can_be_device(start, size))
         return false;
     ranges[range_count++] = (struct range){segment, first, last, physical_map_device(start, size)};
     return true;

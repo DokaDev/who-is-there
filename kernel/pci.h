@@ -25,8 +25,8 @@ extern const struct pci_access pci_ports;
 const struct pci_access *pci_memory(void);
 
 /* The registers of the buses from `first` to `last` of a segment. `address` belongs to bus 0, also if `first`
-   is another one, as in the table MCFG. False, and nothing is mapped, if the memory map says that memory is
-   there, or if there are already as many ranges as fit. */
+   is another one, as in the table MCFG. False, and nothing is mapped, if no device can be there, or if there
+   are already as many ranges as fit. */
 bool pci_map_memory(uint16_t segment, uint64_t address, uint8_t first, uint8_t last);
 
 enum pci_search {

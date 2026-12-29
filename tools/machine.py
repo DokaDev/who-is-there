@@ -19,7 +19,10 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 OVMF = pathlib.Path("/usr/share/OVMF")
 ACCEL = {"kvm": ("host", 60), "tcg": ("max", 240)}  # name: (CPU, limit in seconds)
-SUCCESS = 33
+# How a start ends if all went well: status of QEMU and the reason that it gives. The debug port through which
+# the kernel ends usually is not a way to switch off, but QEMU calls it one: the status tells them apart.
+SUCCESS = 33, "guest-shutdown"
+ENDS = {"reset": (0, "guest-reset"), "off": (0, "guest-shutdown")}
 
 ESCAPES = re.compile(r"\x1b\[[0-9;?=]*[A-Za-z]")  # the firmware moves the cursor and clears the screen
 
@@ -39,7 +42,7 @@ class Machine:
         self.answers = []  # one dictionary for each "ask"
         self.events = []
         self.status = None
-        self.process, self.connections = None, []
+        self.process, self.complaints, self.connections = None, None, []
 
     def __enter__(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -57,6 +60,8 @@ class Machine:
             self.process.wait()
         for connection in self.connections:
             connection.close()
+        if self.complaints:
+            self.complaints.close()
         self.folder.cleanup()
 
     def _start(self, folder):
@@ -79,26 +84,35 @@ class Machine:
             "-qmp", f"unix:{folder}/qmp", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", *self.options]
         if self.order:  # QEMU takes no empty text
             command += ["-fw_cfg", f"name=opt/who-is-there/order,string={self.order.replace(',', ',,')}"]
-        self.end = time.monotonic() + self.limit
-        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+        self.deadline = time.monotonic() + self.limit
+        # What QEMU has to say is of interest only if it does not start, or to somebody who looks on.
+        self.complaints = None if self.echo else open(folder / "complaints", "w+b")
+        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stderr=self.complaints)
         self.serial, self.qmp = (self._accept(server) for server in servers)
         self.serial_rest = self.qmp_rest = b""
         self._message()  # greeting
         self.ask("qmp_capabilities")
 
+    def _gone(self, when):
+        said = ""
+        if self.complaints:
+            self.complaints.seek(0)
+            said = ": " + self.complaints.read().decode(errors="replace").strip()
+        raise Failure(f"QEMU went away {when}{said}")
+
     def _accept(self, server):
-        while time.monotonic() < self.end:
+        while time.monotonic() < self.deadline:
             if select.select([server], [], [], 0.1)[0]:
                 connection = server.accept()[0]
                 self.connections.append(connection)
                 return connection
             if self.process.poll() is not None:
-                raise Failure(f"QEMU did not start, status {self.process.returncode}")
+                self._gone("while it started")
         raise Failure("QEMU did not start in time")
 
     def _receive(self, connection):
         """Something, or nothing if the other side is gone."""
-        left = self.end - time.monotonic()
+        left = self.deadline - time.monotonic()
         if left <= 0 or not select.select([connection], [], [], left)[0]:
             raise Failure("limit in time")
         try:
@@ -126,7 +140,7 @@ class Machine:
                 raise Failure(f"QMP {name}: {message['error']['desc']}")
             if "return" in message:
                 return message["return"]
-        raise Failure(f"QEMU went away during {name}")
+        self._gone(f"during {name}")
 
     def ask_all(self):
         cpus = self.ask("query-cpus-fast")
@@ -144,7 +158,7 @@ class Machine:
             self.serial.sendall(b"g")
 
     def run(self):
-        """Until QEMU ends. The status is that of QEMU."""
+        """Until QEMU ends."""
         while data := self._receive(self.serial):
             *whole, self.serial_rest = (self.serial_rest + data).split(b"\n")
             for raw in whole:
@@ -154,10 +168,15 @@ class Machine:
         while self._message():
             pass
         try:
-            self.status = self.process.wait(max(1, self.end - time.monotonic()))
+            self.status = self.process.wait(max(1, self.deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             raise Failure("QEMU closed its connections and did not end") from None
-        return self.status
+
+    def expected_end(self):
+        return next((ENDS[word] for word in self.order.split(",") if word in ENDS), SUCCESS)
+
+    def end(self):
+        return self.status, self.end_reason()
 
     def end_reason(self):
         """What QEMU says about the end: the reason in its event SHUTDOWN, None if the machine did not ask."""
@@ -173,11 +192,11 @@ def main():
         sys.exit("usage: machine.py kvm|tcg ORDER LIMIT [QEMU OPTIONS]")
     try:
         with Machine(accel, order, options, int(limit), echo=True) as machine:
-            status = machine.run()
-            print(f"QEMU ended with status {status}, {SUCCESS} is success. Reason: {machine.end_reason()}")
+            machine.run()
+            print(f"QEMU ended with {machine.end()}, success would be {machine.expected_end()}")
+            sys.exit(machine.end() != machine.expected_end())
     except Failure as failure:
         sys.exit(f"machine.py: {failure}")
-    sys.exit(status != SUCCESS)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "firmware.h"
 
+#include "pci.h"
 #include "physical.h"
 #include "print.h"
 
-enum { MOST_TABLES = 64, MOST_REMARKS = 64, MOST_CPUS = 512, MOST_IOAPICS = 16, MOST_OVERRIDES = 32 };
+enum { MOST_TABLES = 64, MOST_REMARKS = 64, MOST_CPUS = 512, MOST_IOAPICS = 16, MOST_OVERRIDES = 32, MOST_RANGES = 8 };
 
 static struct acpi_table table_list[MOST_TABLES];
 static struct acpi_tables tables = {.list = table_list, .room = MOST_TABLES};
@@ -22,6 +23,8 @@ static struct acpi_madt madt = {.cpus = cpus,
                                 .overrides = overrides,
                                 .override_room = MOST_OVERRIDES};
 static bool has_madt;
+static struct acpi_fadt fadt;
+static bool has_fadt;
 
 static void print_table(const struct acpi_table *table) {
     print("table %.*s address=%lx length=%u revision=%u sum=%s\n", 4, table->signature, table->address,
@@ -44,6 +47,26 @@ static void check_room(const char *what, uint32_t count, uint32_t room) {
         panic("%u %s, room for %u", count, what, room);
 }
 
+static void print_register(const char *name, const struct acpi_register *r) {
+    if (r->address)
+        print(" %s=%u:%lx", name, r->space, r->address);
+}
+
+static void map_pci(void) {
+    struct acpi_pci_range ranges[MOST_RANGES];
+    struct acpi_mcfg mcfg = {.ranges = ranges, .room = MOST_RANGES};
+    const struct acpi_table *table = acpi_get_table(&tables, "MCFG", &remarks);
+    if (!table || !acpi_read_mcfg(table, &mcfg, &remarks))
+        return;
+    check_room("ranges for PCI", mcfg.count, mcfg.room);
+    for (uint32_t i = 0; i < mcfg.count; i++) {
+        const struct acpi_pci_range *r = &ranges[i];
+        const bool mapped = pci_map_memory(r->segment, r->address, r->first_bus, r->last_bus);
+        print("mcfg address=%lx segment=%u buses=%u-%u%s\n", r->address, r->segment, r->first_bus, r->last_bus,
+              mapped ? "" : " cannot be used");
+    }
+}
+
 void firmware_read(uint64_t rsdp) {
     if (!acpi_find_tables(&physical_memory, rsdp, &tables, &remarks)) {
         firmware_print_remarks();
@@ -61,7 +84,21 @@ void firmware_read(uint64_t rsdp) {
         check_room("CPUs", madt.cpu_count, madt.cpu_room);
         print("madt local_apic=%lx cpus=%u ioapics=%u\n", madt.local_apic, madt.cpu_count, madt.ioapic_count);
     }
+    table = acpi_get_table(&tables, "FACP", &remarks);
+    has_fadt = table && acpi_read_fadt(table, &fadt, &remarks);
+    if (has_fadt) {
+        print("fadt");
+        print_register("pm1a_event", &fadt.pm1a_event);
+        print_register("pm1b_event", &fadt.pm1b_event);
+        print_register("pm1a_control", &fadt.pm1a_control);
+        print_register("pm1b_control", &fadt.pm1b_control);
+        print_register("reset", &fadt.reset);
+        print(" reset_value=%x can_reset=%d\n", fadt.reset_value, fadt.can_reset);
+    }
+    map_pci();
     firmware_print_remarks();
 }
 
 const struct acpi_madt *firmware_madt(void) { return has_madt ? &madt : nullptr; }
+
+const struct acpi_fadt *firmware_fadt(void) { return has_fadt ? &fadt : nullptr; }

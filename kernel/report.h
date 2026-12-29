@@ -6,6 +6,9 @@
 /* Lets tools/ ask QEMU now, and waits until it has. */
 void report_ask(void);
 
+/* CPUs: what the table says, what CPUID says, who comes. */
+void report_cpus(void);
+
 void report_pci(void);
 
 #endif

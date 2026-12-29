@@ -15,8 +15,9 @@ void physical_init(const struct boot_info *info);
 bool physical_kind(uint64_t address, uint32_t *kind);
 const char *physical_kind_name(uint32_t kind);
 
-/* Whether any byte of the range is in a region that the map calls memory. Registers of a device are not. */
-bool physical_has_memory(uint64_t address, uint64_t size);
+/* False if a byte of the range is in a region that the map calls memory, or beyond what the CPU can address. For
+   addresses that a table says are registers. */
+bool physical_can_be_device(uint64_t address, uint64_t size);
 
 /* For the library: only what the loader has mapped, never registers of a device. */
 extern const struct memory physical_memory;

@@ -79,13 +79,16 @@ static bool is_mapped(uint32_t kind) {
     }
 }
 
-bool physical_has_memory(uint64_t address, uint64_t size) {
+bool physical_can_be_device(uint64_t address, uint64_t size) {
+    const uint64_t limit = 1ull << (cpuid(0x80000008, 0).a & 0xff);
+    if (address >= limit || size > limit - address)
+        return false;
     for (uint64_t i = 0; i < boot->memmap_count; i++) {
         const struct memory_region *r = region(i);
         if (is_mapped(r->kind) && r->base < address + size && address < r->base + r->length)
-            return true;
+            return false;
     }
-    return false;
+    return true;
 }
 
 static const uint8_t *view(void *, uint64_t address, uint64_t size) {

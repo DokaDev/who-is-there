@@ -5,10 +5,13 @@
 # ORDER is one word or more with commas between them, "" for none:
 #     page-fault      ends in the report of a page fault
 #     run-over        the stack runs over its end: a double fault
+#     reset           starts the machine again through the register in the FADT. It is QEMU that says whether it
+#                     did, and then ends
 # The options give the machine another shape, as in
 #   tools/boot.sh kvm "" -smp 4,sockets=2,cores=2,maxcpus=8 -device pcie-root-port,id=a,chassis=1
-# Runs on the host. The exit status is 0 only if the kernel reported success. BOOT_LIMIT changes the limit in
-# time, in seconds. BUILD=no starts what was built before.
+# Runs on the host. The exit status is 0 only if the kernel reported success, or if the machine was switched off
+# or started again as the order says. BOOT_LIMIT changes the limit in time, in seconds. BUILD=no starts what was
+# built before.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 accel=${1:-kvm} order=${2:-}

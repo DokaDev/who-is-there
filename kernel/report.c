@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "report.h"
 
+#include "apic.h"
 #include "clock.h"
 #include "cpu.h"
+#include "cpus.h"
+#include "firmware.h"
 #include "pci.h"
 #include "print.h"
 #include "serial.h"
@@ -16,6 +19,112 @@ void report_ask(void) {
             print("ask nobody answered\n");
             return;
         }
+}
+
+/* CPUs */
+
+static void print_numbers(const struct cpu_numbers *n) {
+    print(" id=%u leaf1=%u", cpu_number(n), n->leaf_1);
+    if (n->has_b)
+        print(" leafb=%u", n->leaf_b);
+    if (n->has_1f)
+        print(" leaf1f=%u", n->leaf_1f);
+    if (n->has_8000001e)
+        print(" leaf8000001e=%u", n->leaf_8000001e);
+    print(" register=%u\n", n->apic);
+}
+
+/* How numbers are given out: which bits belong to the thread, the core and so on. */
+static void report_topology(void) {
+    const uint32_t last = cpuid(0, 0).a, last_extended = cpuid(0x80000000, 0).a;
+    const struct cpuid leaf_1 = cpuid(1, 0);
+    print("cpuid leaf=1 more=%u count=%u\n", leaf_1.d >> 28 & 1, leaf_1.b >> 16 & 0xff);
+    if (last >= 4)
+        print("cpuid leaf=4 cores=%u\n", (cpuid(4, 0).a >> 26) + 1);
+    static const uint32_t leaves[] = {0x0b, 0x1f};
+    for (int i = 0; i < 2; i++)
+        for (uint32_t part = 0; leaves[i] <= last && part < 8; part++) {
+            const struct cpuid level = cpuid(leaves[i], part);
+            if (!(level.c >> 8 & 0xff))
+                break;
+            print("cpuid leaf=%x part=%u type=%u shift=%u count=%u\n", leaves[i], part, level.c >> 8 & 0xff,
+                  level.a & 0x1f, level.b & 0xffff);
+        }
+    if (last_extended >= 0x80000008) {
+        const uint32_t c = cpuid(0x80000008, 0).c;
+        print("cpuid leaf=80000008 threads=%u bits=%u\n", (c & 0xff) + 1, c >> 12 & 0xf);
+    }
+    if (last_extended >= 0x8000001e && cpuid(0x80000001, 0).c & 1 << 22) {
+        const struct cpuid leaf = cpuid(0x8000001e, 0);
+        print("cpuid leaf=8000001e id=%u core=%u threads=%u node=%u nodes=%u\n", leaf.a, leaf.b & 0xff,
+              (leaf.b >> 8 & 0xff) + 1, leaf.c & 0xff, (leaf.c >> 8 & 7) + 1);
+    }
+}
+
+static bool is_listed(const struct acpi_madt *madt, uint32_t id) {
+    for (uint32_t i = 0; madt && i < madt->cpu_count; i++)
+        if (madt->cpus[i].apic_id == id)
+            return true;
+    return false;
+}
+
+/* Prints who reported in the last call. */
+static void report_call(const char *way, const struct acpi_madt *madt, const struct cpu_call *call) {
+    const uint32_t count = call->reported < OTHERS_MOST ? call->reported : OTHERS_MOST;
+    for (uint32_t i = 0; i < count; i++) {
+        const struct cpu_numbers *n = cpus_reported(i);
+        print("cpu way=%s", way);
+        print_numbers(n);
+        if (!is_listed(madt, cpu_number(n)))
+            print("cpu-not-listed way=%s id=%u\n", way, cpu_number(n));
+        for (uint32_t j = 0; j < i; j++)
+            if (cpu_number(cpus_reported(j)) == cpu_number(n))
+                print("cpu-twice way=%s id=%u\n", way, cpu_number(n));
+    }
+    if (call->arrived != call->reported)
+        print("cpu-lost way=%s arrived=%u reported=%u\n", way, call->arrived, call->reported);
+}
+
+void report_cpus(void) {
+    const struct acpi_madt *madt = firmware_madt();
+    const uint64_t address = apic_init();
+    if (madt && madt->local_apic != address)
+        print("apic address=%lx, but in the table %lx\n", address, madt->local_apic);
+    for (uint32_t i = 0; madt && i < madt->cpu_count; i++) {
+        const struct acpi_cpu *c = &madt->cpus[i];
+        /* Numbers from 255 on do not fit into the old form of a call. */
+        if (c->apic_id >= 255 && !apic_is_x2() && !apic_use_x2())
+            print("apic has no numbers above 254\n");
+        print("cpu way=table id=%u uid=%u state=%s\n", c->apic_id, c->uid,
+              c->enabled          ? "enabled"
+              : c->online_capable ? "capable"
+                                  : "off");
+    }
+    const struct cpu_numbers self = cpu_read_numbers();
+    print("apic address=%lx x2=%d\ncpu way=self", address, apic_is_x2());
+    print_numbers(&self);
+    report_topology();
+    if (!cpus_prepare()) {
+        print("cpus no memory below 1 MiB\n");
+        return;
+    }
+
+    /* Nobody knows how many will come, so the whole time is waited for. */
+    const uint64_t limit = 1000000;
+    struct cpu_call call = cpus_call_all(UINT32_MAX, limit);
+    print("cpus way=all sent=%d arrived=%u reported=%u last_us=%lu\n", call.sent, call.arrived, call.reported,
+          call.last_us);
+    report_call("all", madt, &call);
+
+    for (uint32_t i = 0; madt && i < madt->cpu_count; i++) {
+        const uint32_t id = madt->cpus[i].apic_id;
+        if (id == cpu_number(&self))
+            continue;
+        call = cpus_call_one(id, limit);
+        print("cpus way=each called=%u sent=%d arrived=%u reported=%u last_us=%lu\n", id, call.sent, call.arrived,
+              call.reported, call.last_us);
+        report_call("each", madt, &call);
+    }
 }
 
 /* PCI */
