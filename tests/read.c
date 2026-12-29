@@ -109,9 +109,52 @@ static void test_wrong_code(void) {
           only_remark(ACPI_NO_NAME, 51));
     CHECK(aml_find(&names, aml_find(&names, 0, "DEV0"), "FLD0") == aml_find(&names, 0, "DEV0.FLD0"));
 
+    /* ^ is the place above and no place further up. */
+    CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 1, 0x5b, 0x82, 12, N('D', 'E', 'V', '0'), /* to 49 */
+               0x5b, 0x82, 5, N('D', 'E', 'V', '1')) &&
+          remarks.count == 0);
+    uint32_t inner = aml_find(&names, 0, "DEV0.DEV1");
+    CHECK(aml_find(&names, inner, "^AAAA") == AML_NONE && aml_find(&names, inner, "^^AAAA") != AML_NONE &&
+          aml_find(&names, inner, "AAAA") != AML_NONE);
+
+    /* What is put into a place that may not be there may not be there either. */
+    CHECK(READ(0xa0, 9, 1, 0x5b, 0x82, 5, N('D', 'E', 'V', '0'), /* to 46 */
+               0x10, 11, N('D', 'E', 'V', '0'), 0x08, N('A', 'A', 'A', 'A'), 1));
+    CHECK(list[aml_find(&names, 0, "DEV0")].conditional &&
+          list[aml_find(&names, 0, "DEV0.AAAA")].conditional);
+
+    /* The last argument of a call is not the place where its result goes. */
+    CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 1, 0x14, 6, N('M', 'E', 'T', 'H'), 1, /* to 49 */
+               0x70, N('M', 'E', 'T', 'H'), 1, N('A', 'A', 'A', 'A')) &&
+          remarks.count == 0 && !is_number("AAAA", 1));
+
+    /* A method is only known without running it if its first term is a Return. */
+    struct aml_constant value;
+    CHECK(READ(0x14, 9, N('M', 'E', 'T', 'H'), 0, 0xa4, 0x0a, 5, 0x14, 9, N('M', 'E', 'T', '2'), 0, 0xa3,
+               0x0a, 5));
+    CHECK(aml_constant(&names, aml_find(&names, 0, "METH"), &value) == AML_RETURNS && value.number == 5 &&
+          aml_constant(&names, aml_find(&names, 0, "MET2"), &value) == AML_HAS_TO_RUN);
+
+    /* Numbers have 64 bits, but 32 if the DSDT is of version 1. */
+    CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 0x0e, 1, 2, 3, 4, 5, 6, 7, 8) &&
+          is_number("AAAA", 0x0807060504030201));
+    tables[0].revision = 1;
+    CHECK(aml_read(tables, 1, &names, &remarks) && is_number("AAAA", 0x04030201));
+
+    /* In a length of several bytes, bits 4 and 5 of the first one do not count. */
+    CHECK(READ(0x5b, 0x82, 0x7c, 0, N('D', 'E', 'V', '0'), 0x08, N('A', 'A', 'A', 'A'), 1) &&
+          remarks.count == 0 && is_number("DEV0.AAAA", 1));
+
+    /* An If that is shorter than its own length: it ends what is around it. */
+    CHECK(READ(0xa0, 0, 0x08, N('A', 'A', 'A', 'A'), 1) && !there("AAAA") &&
+          only_remark(ACPI_ENTRY_OVER, 36));
+    CHECK(READ(0xa0, 0x41, 0, 1, 0x08, N('A', 'A', 'A', 'A'), 1) && !there("AAAA") &&
+          only_remark(ACPI_ENTRY_OVER, 36));
+
     /* Letters that no name has, a name that is cut off, a string without an end. */
     CHECK(READ(0x08, N('a', 'A', 'A', 'A'), 1) && only_remark(ACPI_OPCODE, 36));
     CHECK(READ(0x08, N('A', 'A', 0, 'A'), 1) && only_remark(ACPI_OPCODE, 36));
+    CHECK(READ(0x08, N('0', 'A', 'A', 'A'), 1) && only_remark(ACPI_OPCODE, 36));
     CHECK(READ(0x08, 'A', 'A', 'A') && only_remark(ACPI_OPCODE, 36));
     CHECK(READ(0x08, 0x2f, 200, N('A', 'A', 'A', 'A'), 1) && only_remark(ACPI_OPCODE, 36));
     CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 0x0d, 'x', 'y') && !there("AAAA") && remarks.count == 1);
@@ -203,6 +246,9 @@ static void test_ids(void) {
                0xd0, 0x0a, 0x03, 0x0d, 'A', 'C', 'P', 'I', '0', '0', '1', '6', 0));
     CHECK(aml_has_id(&names, device, "PNP0A03") == AML_CONSTANT &&
           aml_has_id(&names, device, "PNP0A08") == AML_NOT_THERE);
+    CHECK(aml_has_id(&names, device, "ACPI0016") == AML_CONSTANT &&
+          aml_has_id(&names, device, "ACPI0017") == AML_NOT_THERE &&
+          aml_has_id(&names, device, "ACPI001") == AML_NOT_THERE);
 
     /* Buses 16 to 31 after a descriptor for ports, then cut off at every byte. */
     static const uint8_t resources[] = {0x47, 1, 0xf8, 0x0c, 0xf8, 0x0c, 1, 8, 0x88, 13, 0, 2,    0xc,
@@ -217,6 +263,24 @@ static void test_ids(void) {
         CHECK(found == (size >= 24) && (!found || (first == 16 && last == 31)));
         free(copy);
     }
+    /* Not buses but ports, and buses in a descriptor that is too short for them. */
+    static const uint8_t ports[] = {0x88, 13, 0, 1, 0xc, 0, 0, 0, 16, 0, 31, 0, 0, 0, 16, 0};
+    CHECK(!aml_find_buses(ports, sizeof ports, &first, &last));
+    static const uint8_t cut[] = {2, 0xc, 0, 0, 0, 16, 0};
+    uint8_t *copy = malloc(3 + sizeof cut);
+    if (!copy)
+        abort();
+    memcpy(copy, (const uint8_t[]){0x88, sizeof cut, 0}, 3);
+    memcpy(copy + 3, cut, sizeof cut);
+    CHECK(!aml_find_buses(copy, 3 + sizeof cut, &first, &last));
+    free(copy);
+}
+
+/* One number that has both values, as names. */
+static void test_off_by_names(void) {
+    struct acpi_off off;
+    CHECK(READ(0x08, N('_', 'S', '5', '_'), 0x12, 5, 1, 0x0b, 5, 7));
+    CHECK(acpi_off_by_names(&names, &off) && off.pm1a == 5 && off.pm1b == 7 && off.offset == 37);
 }
 
 void test_read(void) {
@@ -225,5 +289,6 @@ void test_read(void) {
     test_room();
     test_cut();
     test_ids();
+    test_off_by_names();
     free((void *)(uintptr_t)tables[0].bytes);
 }

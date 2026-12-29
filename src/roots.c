@@ -15,11 +15,14 @@ static uint32_t eisa_id(const char *id) {
 }
 
 bool names_is_id(const struct aml_constant *value, const char *id) {
+    uint32_t length = 0;
+    while (id[length])
+        length++;
     if (value->type == AML_NUMBER)
-        return value->number == eisa_id(id);
-    if (value->type != AML_STRING || value->length != 7)
+        return length == 7 && value->number == eisa_id(id);
+    if (value->type != AML_STRING || value->length != length)
         return false;
-    for (int i = 0; i < 7; i++)
+    for (uint32_t i = 0; i < length; i++)
         if (value->bytes[i] != (uint8_t)id[i])
             return false;
     return true;

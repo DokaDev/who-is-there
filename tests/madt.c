@@ -142,6 +142,11 @@ static void bad_values(void) {
     REMARKS(&all, ACPI_TWICE, ACPI_TWICE, ACPI_VALUE, ACPI_RESERVED, ACPI_RESERVED, ACPI_RESERVED,
             ACPI_VALUE);
 
+    /* The flags have 16 bits. */
+    MADT(2, 10, 0, 7, 7, 0, 0, 0, 0, 1);
+    CHECK(all.madt.override_count == 1 && all.madt.overrides[0].flags == 0x100);
+    REMARKS(&all, ACPI_RESERVED);
+
     /* The address of the local controller: 64 bits in an entry of their own, once. */
     MADT(5, 12, 0, 0, 0, 0x10, 0, 0, 1, 0, 0, 0);
     CHECK(all.madt.local_apic == 0x100001000);

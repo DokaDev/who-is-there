@@ -36,6 +36,9 @@ static void mcfg(void) {
           all.ranges[1].last_bus == 255);
     CHECK(all.ranges[2].segment == 1);
     NO_REMARKS(&all);
+    LOOK("MCFG", 1, NOTHING, 0, 0, 0, 0xe0, 0, 0, 0, 0, 1, 2, 0, 255, 0, 0, 0, 0);
+    CHECK(all.mcfg.count == 1 && all.ranges[0].segment == 0x201);
+    NO_REMARKS(&all);
     LOOK("MCFG", 1, NOTHING);
     CHECK(all.have_mcfg && all.mcfg.count == 0);
     NO_REMARKS(&all);

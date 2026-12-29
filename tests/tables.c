@@ -63,6 +63,28 @@ static void which_root(void) {
     REMARKS(&all, ACPI_UNREADABLE);
     rsdp->size = 36;
 
+    /* Revision 1 does not exist. All 36 bytes are there and right, but only the first 20 are believed. */
+    rsdp->bytes[15] = 1;
+    set_sum(rsdp->bytes, 20, 8);
+    set_sum(rsdp->bytes, 36, 32);
+    read_everything(&fake.memory, 0x1000, &all);
+    CHECK(found("AAAA"));
+    REMARKS(&all, ACPI_VALUE);
+    rsdp->bytes[15] = 2;
+    set_sum(rsdp->bytes, 20, 8);
+
+    /* An XSDT above 4 GiB. */
+    uint8_t high[8];
+    put64(high, 0x20000);
+    fake_table(&fake, 0x700003000, "XSDT", 1, high, 8);
+    put64(rsdp->bytes + 24, 0x700003000);
+    set_sum(rsdp->bytes, 36, 32);
+    read_everything(&fake.memory, 0x1000, &all);
+    CHECK(found("BBBB") && all.tables.root.address == 0x700003000);
+    NO_REMARKS(&all);
+    put64(rsdp->bytes + 24, 0x3000);
+    set_sum(rsdp->bytes, 36, 32);
+
     /* An XSDT with a wrong checksum: the RSDT is used, but only if that one is right. */
     xsdt[10] ^= 1;
     read_everything(&fake.memory, 0x1000, &all);

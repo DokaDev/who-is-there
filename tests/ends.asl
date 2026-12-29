@@ -17,6 +17,29 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "ENDS", 1)
     Method (WAIS) { Stall (50) Sleep (3) Return (Timer) }
     Event (EVNT)
     Method (EVER) { Return (Wait (EVNT, 0xFFFF)) }
+    /* References: to themselves, to a local of a call that is over. A package with itself inside. */
+    Method (SELF) { Local0 = 1 CopyObject (RefOf (Local0), Local0) Return (SizeOf (Local0)) }
+    Name (LOST, 1)
+    Method (SEL2) { CopyObject (RefOf (LOST), LOST) Return (SizeOf (LOST)) }
+    Method (GREF) { Local7 = 5 Return (RefOf (Local7)) }
+    Method (GON2) { Return (DerefOf (GREF ())) }
+    Name (RING, Package () { 5, RING })
+    Method (RNGS) { Return (SizeOf (RING)) }
+    /* What is stored in a package is copied first, and that can move the package. */
+    Method (MOVE)
+    {
+        Local1 = 0
+        Local2 = Buffer (100) {}
+        While (Local1 < 200)
+        {
+            Local0 = Package (3) {}
+            Local2 [0] = Local1
+            Local0 [1] = Local2
+            If (DerefOf (DerefOf (Local0 [1]) [0]) != (Local1 & 0xFF)) { Return (0) }
+            Local1++
+        }
+        Return (1)
+    }
     Method (LATE) { Return (Wait (EVNT, 20)) }
     Name (PACK, Package () { 7, "text", Buffer () { 1, 2 }, Package () { 8 }, PCI0, , })
 
@@ -35,6 +58,8 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "ENDS", 1)
     OperationRegion (LARG, SystemMemory, 0x100000, 0x2000000)
     Field (LARG, ByteAcc, NoLock, Preserve) { LONG, 0x8000000 }
     Method (WLON) { LONG = 1 }
+    /* From AccessAs on the accesses have another width. */
+    Field (MEMR, ByteAcc, NoLock, Preserve) { Offset (12), BYTF, 8, AccessAs (WordAcc), Offset (14), WRDF, 8 }
     Method (WIDX) { IDXF = 0x1234 }
 
     Method (_S5, 0, Serialized) { Name (PAIR, Package () { 0, 6 }) PAIR [0] = DATA Return (PAIR) }
@@ -68,6 +93,12 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "ENDS", 1)
             Method (_REG, 2) { REGS = (Arg0 << 8) | Arg1 }
             OperationRegion (ECRG, EmbeddedControl, 0, 0x10)
             Field (ECRG, ByteAcc, NoLock, Preserve) { ECF0, 8 }
+        }
+        Device (EC01) /* without a region */
+        {
+            Name (_HID, EisaId ("PNP0C09"))
+            Name (REGS, 0)
+            Method (_REG, 2) { REGS = (Arg0 << 8) | Arg1 }
         }
     }
 }

@@ -3,6 +3,19 @@
 
 #include "values.h"
 
+/* With the address sanitizer there is a gap behind every object that must not be touched, and nothing of the
+   room can be touched that has no object in it: what is not used yet, and the other half. */
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+enum { GAP = 8 };
+static void close(const void *at, uint64_t size) { __asan_poison_memory_region(at, size); }
+static void open(const void *at, uint64_t size) { __asan_unpoison_memory_region(at, size); }
+#else
+enum { GAP = 0 };
+static void close(const void *at, uint64_t size) { (void)at, (void)size; }
+static void open(const void *at, uint64_t size) { (void)at, (void)size; }
+#endif
+
 struct object {
     uint32_t size;  /* bytes, or values of a package */
     uint32_t moved; /* while copying: where it is in the other half, plus 1 */
@@ -19,9 +32,13 @@ static uint8_t *half(const struct values *values, bool second) {
 
 static struct object *object_at(uint8_t *base, uint32_t at) { return (struct object *)(void *)(base + at); }
 
+static uint64_t used_size(enum value_kind kind, uint32_t size) {
+    return HEAD + (kind == VALUE_PACKAGE ? (uint64_t)size * sizeof(struct value) : size);
+}
+
+/* With what is left free behind it. */
 static uint64_t whole_size(enum value_kind kind, uint32_t size) {
-    uint64_t bytes = kind == VALUE_PACKAGE ? (uint64_t)size * sizeof(struct value) : size;
-    return HEAD + ((bytes + 7) & ~(uint64_t)7);
+    return ((used_size(kind, size) + 7) & ~(uint64_t)7) + GAP;
 }
 
 static bool has_object(const struct value *value) {
@@ -37,6 +54,8 @@ bool values_start(struct values *values, uint8_t *room, uint32_t size, uint32_t 
                               .root_room = root_room,
                               .room = room + roots,
                               .half = (uint32_t)(size - roots) / 2 & ~7u};
+    open(room, size);
+    close(values->room, 2 * (uint64_t)values->half);
     return true;
 }
 
@@ -46,11 +65,12 @@ static void move(uint8_t *from, uint8_t *to, uint32_t *used, struct value *value
         return;
     struct object *old = object_at(from, value->object);
     if (old->moved == 0) {
-        uint32_t size = (uint32_t)whole_size((enum value_kind)old->kind, old->size);
-        for (uint32_t i = 0; i < size; i++)
+        uint64_t size = used_size((enum value_kind)old->kind, old->size);
+        open(to + *used, size);
+        for (uint64_t i = 0; i < size; i++)
             to[*used + i] = from[value->object + i];
         old->moved = *used + 1;
-        *used += size;
+        *used += (uint32_t)whole_size((enum value_kind)old->kind, old->size);
     }
     value->object = old->moved - 1;
 }
@@ -71,6 +91,7 @@ static void collect(struct values *values) {
     }
     values->used = used;
     values->second = !values->second;
+    close(from, values->half);
 }
 
 bool values_make(struct values *values, enum value_kind kind, uint32_t size, struct value *made) {
@@ -80,7 +101,8 @@ bool values_make(struct values *values, enum value_kind kind, uint32_t size, str
     if (whole > values->half - values->used)
         return false;
     uint8_t *base = half(values, values->second);
-    for (uint32_t i = 0; i < whole; i++)
+    open(base + values->used, used_size(kind, size));
+    for (uint64_t i = 0; i < used_size(kind, size); i++)
         base[values->used + i] = 0;
     struct object *object = object_at(base, values->used);
     object->size = size;

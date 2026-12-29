@@ -3,7 +3,8 @@
 
 #include "machine.h"
 
-/* The place of a local or an argument. Outside of a method there are none. */
+/* The place of a local or an argument. There is none where the number of a bank is looked for because the
+   caller of the library asks for a field in it. */
 static bool slot_of(struct run *run, uint8_t opcode, uint32_t *at) {
     *at = run->slots + opcode - 0x60;
     return run->slots + SLOTS <= top(run) || stop(run, AML_WRONG);
@@ -247,8 +248,6 @@ static bool operate(struct run *run, uint16_t opcode, uint32_t at, uint32_t scop
         if (!run_to_number(run, at, false) || !run_to_number(run, at + 1, false))
             return false;
         a = root(run, at)->number, b = root(run, at + 1)->number;
-        if ((opcode == 0x79 || opcode == 0x7a) && run->mask != UINT64_MAX && b >= 32)
-            b = 64;
         return calculate(opcode, a, b, &result) && push_number(run, result) && run_store_result(run, at + 2);
     }
     const struct aml_registers *registers = &run->machine->registers;

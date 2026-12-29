@@ -65,6 +65,8 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "VALUES", 1)
     Method (A010) { Local0 = 0xF0 NAnd (Local0, 0x3C, Local1) NOr (Local0, 0x3C, Local2) Return (Local1 ^ Local2) }
     Method (A012) { Local0 = 70 Return (1 << Local0) }
     Method (A013) { Local0 = "12" Return (Local0 + "0x10") }
+    Method (A015) { Local0 = 0xF0 Local1 = 70 Return (Local0 >> Local1) }
+    Method (A016) { Local0 = 1234567890123456 Return (ToBCD (Local0)) }
     Method (A014) { Local0 = 0x1234 Return (ToBCD (Local0) + 0) }
 
     /* Comparisons. */
@@ -130,6 +132,16 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "VALUES", 1)
     Method (R012) { Local0 = Package () { 1, 2 } CHNG (Local0) Return (Local0) }
     Method (R013) { Local0 = Buffer () { 1, 2 } CHNG (Local0) Return (Local0) }
 
+    Method (S015) { Local0 = PACK DerefOf (Local0 [3]) [0] = 0x45 Return (PACK) }
+    Method (S016) { Local0 = PACK DerefOf (Local0 [3]) [0] = 0x46 Return (Local0) }
+    Method (S014) { Local0 = Buffer (2) {} Local2 = 2 Local1 = Local0 [Local2] Return (1) }
+    /* Through a reference in an argument nothing is converted either. */
+    Method (SETT, 1) { Arg0 = "text" Return (3) }
+    Method (R014) { NUMB = 1 SETT (RefOf (NUMB)) Return (NUMB) }
+    /* A reference in a local is not one in an argument, wherever the call is made. */
+    Method (R015) { NUMB = 1 Local0 = RefOf (NUMB) Local1 = 1 + SETT (RefOf (Local0)) Return (Local0) }
+    Method (R016) { Return (NUMB) }
+
     /* Calls and what goes on around them. */
     Method (ADDS, 3) { Return (Arg0 + Arg1 * Arg2) }
     Method (P000) { Return (ADDS (1, ADDS (2, 3, 4), 5)) }
@@ -150,6 +162,7 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "VALUES", 1)
     Method (P013) { Return (\_SB.DEV0.SEVN ()) }
     Method (P014) { Notify (\_SB.DEV0, 0x80) Stall (1) Sleep (1) Return (_OSI ("Windows 2009") & 0xFF) }
     Method (P015) { Return (_OSI ("Something Else")) }
+    Method (P024) { Return (_OSI ("Windows 20")) }
     Method (P016) { Return (_OSI (3)) }
     Method (P017) { Return (Package (3) { NUMB, SEVN, "a" }) }
     Method (P018) { Local0 = 3 Return (Package (Local0) { 1 }) }

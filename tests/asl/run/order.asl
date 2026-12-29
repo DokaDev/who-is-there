@@ -4,6 +4,11 @@ DefinitionBlock("", "DSDT", 2, "WHO", "ORDER", 1)
 {
     Name(LOGS, "")
     Method(LOGG, 1, Serialized) {Concatenate(LOGS, Arg0, LOGS)}
+    /* In parts: acpiexec prints only the beginning of a long string that is the value of a name. */
+    Method(LOG0) {Return(Mid(LOGS, 0, 60))}
+    Method(LOG1) {Return(Mid(LOGS, 60, 60))}
+    Method(LOG2) {Return(Mid(LOGS, 120, 60))}
+    Method(LOG3) {Return(Mid(LOGS, 180, 60))}
     Method(REGS, 3, Serialized) {
         LOGG(Arg0) LOGG(".REG") LOGG(ToDecimalString(Arg1)) LOGG("=") LOGG(ToDecimalString(Arg2)) LOGG(" ")
     }

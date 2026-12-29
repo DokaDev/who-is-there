@@ -252,6 +252,15 @@ static void facs(void) {
     look();
     CHECK(all.have_facs && all.facs.address == 0x40010);
     REMARKS(&all, ACPI_BAD_ADDRESS);
+    /* Two addresses, and a FACS only at one of them. */
+    fadt = start(3, 244);
+    put32(fadt + 36, 0x50000);
+    look();
+    CHECK(all.have_facs && all.facs.address == FACS_AT);
+    put32(fadt + 36, FACS_AT);
+    put64(fadt + 132, 0x50000);
+    look();
+    CHECK(all.have_facs && all.facs.address == FACS_AT);
 }
 
 void test_fadt(void) {

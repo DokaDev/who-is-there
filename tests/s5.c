@@ -57,6 +57,13 @@ void test_s5(void) {
     /* The first one is no name, the second one is. */
     PUT(0, 0x11, S5, 0x12, 0x08, S5, 0x12, 4, 2, 0x0a, 5, 0);
     CHECK(acpi_off_by_bytes(tables, 1, &off) && is(5, 0, 0, 43));
+    PUT(0, 0x11, S5, 0x12, 4, 2, 0x0a, 9, 0, 0x08, S5, 0x12, 4, 2, 0x0a, 5, 0);
+    CHECK(acpi_off_by_letters(tables, 1, &off) && is(5, 0, 0, 48));
+    CHECK(acpi_off_by_bytes(tables, 1, &off) && is(5, 0, 0, 48));
+    /* Both are names, and the first one has no numbers: the letters do not go on to the second one. */
+    PUT(0, 0x08, S5, 0x12, 7, 2, 'V', 'A', 'L', 'A', 0, 0x08, S5, 0x12, 4, 2, 0x0a, 5, 0);
+    CHECK(acpi_off_by_letters(tables, 1, &off) && is('V', 'A', 0, 37));
+    CHECK(acpi_off_by_bytes(tables, 1, &off) && is(5, 0, 0, 50));
     /* Only in the second table. */
     PUT(0, 0x99);
     PUT(1, 0x08, S5, 0x12, 4, 2, 0x0a, 3, 0);

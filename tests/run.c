@@ -104,6 +104,9 @@ static void test_ends(void) {
     CHECK(ends("\\REVI", AML_UNKNOWN));
     CHECK(ends("\\FILL", AML_NO_ROOM) && ends("\\HUGE", AML_NO_ROOM));
     CHECK(ends("\\EVER", AML_TOO_LONG));
+    CHECK(ends("\\SEL2", AML_TOO_LONG));
+    CHECK(ends("\\GON2", AML_NO_VALUE));
+    CHECK(gives("\\RNGS", 2) && gives("\\MOVE", 1));
     accesses = 0;
     CHECK(ends("\\WLON", AML_TOO_LONG) && accesses > 90000 && accesses <= 100000);
     CHECK(!call("\\NOTH") && machine.end == AML_DONE && gives("\\KEPT", 3));
@@ -150,6 +153,8 @@ static void test_registers(void) {
     CHECK(gives("\\UPPR", 0xa5a5a5a) && gives("\\WHOL", 0xa5a5a5a5) && did("r0:1004/32=a5a5a5a5 "));
     CHECK(!call("\\WLOW") && did("r0:1000/32=a5a5a5a5 w0:1000/32=a5a5a5a5 "));
     CHECK(!call("\\WONE") && did("w0:1008/16=fff5 "));
+    CHECK(gives("\\BYTF", 0xa5) && did("r0:100c/8=a5 "));
+    CHECK(gives("\\WRDF", 0xa5) && did("r0:100e/16=a5a5 "));
     CHECK(gives("\\IDXF", 0xa5a5) && did("w1:70/8=5 r1:71/8=a5 w1:70/8=6 r1:71/8=a5 "));
     CHECK(!call("\\WIDX") && did("w1:70/8=5 w1:71/8=34 w1:70/8=6 w1:71/8=12 "));
     /* Segment 1, the bus of the root from its method, the bus behind the bridge from the bridge. */
@@ -173,7 +178,8 @@ static void test_spaces(void) {
     CHECK(gives("\\PCI0.REGS", 0) && gives("\\PCI0.EC00.REGS", 0));
     CHECK(start(512, 1 << 16, pci, 1) && gives("\\PCI0.REGS", 0x201) && gives("\\PCI0.EC00.REGS", 0));
     CHECK(gives("\\PCI0.BRID.DEV0.REGS", 0x201));
-    CHECK(start(512, 1 << 16, both, 2) && gives("\\PCI0.REGS", 0x201) && gives("\\PCI0.EC00.REGS", 0x301));
+    CHECK(start(512, 1 << 16, both, 2) && gives("\\PCI0.REGS", 0x201) && gives("\\PCI0.EC00.REGS", 0x301) &&
+          gives("\\PCI0.EC01.REGS", 0x301));
 }
 
 /* With every size of the room up to one that is enough the start says so, and nothing is written behind it.
@@ -187,10 +193,69 @@ static void test_room(void) {
             CHECK(machine.end == AML_NO_ROOM || machine.end == AML_NO_NAME || machine.ignored[AML_NO_ROOM]);
     }
     CHECK(enough > 128 * 16 && enough < 128 * 16 + 4096);
+    /* In a small room the values are moved often, each time at another place in the code. */
+    for (uint32_t room = enough + 2048; room < enough + 4096; room += 64)
+        CHECK(start(128, room, NULL, 0) && gives("\\MOVE", 1));
     for (uint32_t room = 0; room < names.count; room++) {
         CHECK(!start(room, 1 << 14, NULL, 0) && machine.end == AML_NO_ROOM);
         CHECK(!call("\\WAIS") || room > 10);
     }
+}
+
+static uint8_t *by_hand;
+
+/* Starts a table with this code, which lies in an allocation of exactly its size. */
+static bool start_code(const uint8_t *code, uint32_t size) {
+    free(by_hand);
+    by_hand = calloc(1, 36 + size);
+    if (!by_hand)
+        abort();
+    memcpy(by_hand + 36, code, size);
+    tables[0].bytes = by_hand;
+    tables[0].length = 36 + size;
+    return start(64, 1 << 16, NULL, 0);
+}
+
+#define START(...) start_code((const uint8_t[]){__VA_ARGS__}, sizeof((const uint8_t[]){__VA_ARGS__}))
+#define N(a, b, c, d) a, b, c, d
+
+/* Code that iasl does not write. */
+static void test_code(void) {
+    /* One number that has both values for "off". */
+    struct acpi_off off;
+    CHECK(START(0x08, N('_', 'S', '5', '_'), 0x12, 5, 1, 0x0b, 5, 7));
+    CHECK(acpi_off_by_running(&machine, &off) && off.pm1a == 5 && off.pm1b == 7 && off.offset == 37);
+
+    /* Fields of a region that is not there: the names are there, so none further up is taken for them, and
+       what comes after them in the table is done. */
+    CHECK(START(0x08, N('F', 'L', 'D', '0'), 1, 0x5b, 0x82, 30, N('D', 'E', 'V', '0'), /* to 49 */
+                0x5b, 0x81, 11, N('G', 'O', 'N', 'E'), 1, N('F', 'L', 'D', '0'), 8,    /* to 62 */
+                0x14, 11, N('M', 'E', 'T', 'H'), 0, 0xa4, N('F', 'L', 'D', '0'), 0x08, N('A', 'A', 'A', 'A'),
+                1));
+    CHECK(machine.ignored[AML_NO_NAME] == 1 && gives("\\AAAA", 1) && gives("\\FLD0", 1));
+    CHECK(!call("\\DEV0.METH") && machine.end == AML_NO_VALUE);
+
+    /* Name (COPY, BUFF) makes another buffer: a store in it does not change the first one. */
+    CHECK(START(0x08, N('B', 'U', 'F', 'F'), 0x11, 5, 0x0a, 2, 1, 2, 0x08, N('C', 'O', 'P', 'Y'),
+                N('B', 'U', 'F', 'F'), 0x14, 25, N('M', 'E', 'T', 'H'), 0, /* Store (9, COPY [0]) */
+                0x70, 0x0a, 9, 0x88, N('C', 'O', 'P', 'Y'), 0, 0, 0xa4, 0x83, 0x88, N('B', 'U', 'F', 'F'), 0,
+                0));
+    CHECK(gives("\\METH", 1) && call("\\COPY") && result.length == 2 && result.bytes[0] == 9);
+
+    /* The number of a bank is a local. If the field is asked for from outside, there is none. */
+    CHECK(START(0x5b, 0x80, N('R', 'E', 'G', '0'), 0, 0x0a, 16, 0x0a, 8,            /* to 47 */
+                0x5b, 0x81, 11, N('R', 'E', 'G', '0'), 1, N('B', 'A', 'N', 'K'), 8, /* to 60 */
+                0x5b, 0x87, 16, N('R', 'E', 'G', '0'), N('B', 'A', 'N', 'K'), 0x60, 1, N('F', 'L', 'D', '0'),
+                8));
+    CHECK(!call("\\FLD0") && machine.end == AML_WRONG && gives("\\BANK", 0xa5));
+
+    /* A package that is said to be two bytes longer than it is: the name behind it is there. */
+    CHECK(START(0x08, N('P', 'A', 'C', 'K'), 0x12, 6, 1, 0x0a, 5, 0x08, N('A', 'A', 'A', 'A'), 0x0a, 7));
+    struct aml_result element;
+    CHECK(call("\\PACK") && result.number == 1 && aml_element(&machine, &result, 0, &element) &&
+          element.number == 5 && gives("\\AAAA", 7));
+    for (uint32_t i = 0; i < AML_ENDS; i++)
+        CHECK(machine.ignored[i] == 0);
 }
 
 void test_run(const char *path) {
@@ -211,6 +276,8 @@ void test_run(const char *path) {
     test_off();
     test_spaces();
     test_room();
+    test_code();
     free(machine.room);
+    free(by_hand);
     free(file.bytes);
 }

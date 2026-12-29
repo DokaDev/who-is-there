@@ -132,7 +132,8 @@ enum aml_known aml_constant(const struct aml_names *names, uint32_t name, struct
 
 /* What a device says about itself in _HID or _CID: is it, or can it be used like, an `id` like "PNP0A03"?
    AML_CONSTANT: yes. AML_HAS_TO_RUN: a constant says so, but whether it counts has to be run. AML_NOT_THERE:
-   no constant says so. Only for an `id` of 7 letters, not for one like "ACPI0007". _HID: ACPI 6.5, 6.1.5. */
+   no constant says so. An `id` of another length, like "ACPI0007", can only be there as a string. _HID: ACPI
+   6.5, 6.1.5. */
 enum aml_known aml_has_id(const struct aml_names *names, uint32_t device, const char *id);
 
 /* Where PCI begins: a bridge from the CPU to a first bus. */

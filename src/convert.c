@@ -68,13 +68,13 @@ bool run_to_number(struct run *run, uint32_t at, bool asked) {
     if (value->kind != VALUE_STRING && value->kind != VALUE_BUFFER)
         return stop(run, AML_WRONG);
     const uint8_t *bytes = bytes_of(run, at);
-    uint32_t size = size_of(run, at), most = run->mask == UINT64_MAX ? 8 : 4;
+    uint32_t size = size_of(run, at);
     if (value->kind == VALUE_STRING) {
         number = number_in(bytes, size, asked, run->mask);
     } else {
         if (size == 0)
             return stop(run, AML_WRONG);
-        for (uint32_t i = 0; i < size && i < most; i++)
+        for (uint32_t i = 0; i < size && i < 8; i++)
             number |= (uint64_t)bytes[i] << 8 * i;
     }
     *value = (struct value){.kind = VALUE_NUMBER, .number = number & run->mask};

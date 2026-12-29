@@ -17,6 +17,15 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "FIELDS", 1)
     BankField (MEMR, BANK, 0, ByteAcc, NoLock, Preserve) { Offset (0x80), BNK0, 8 }
     BankField (MEMR, BANK, 3, ByteAcc, NoLock, Preserve) { Offset (0x81), BNK3, 12 }
 
+    /* The index counts bytes, also if the data has 16 bits. */
+    OperationRegion (POR2, SystemIO, 0x90, 4)
+    Field (POR2, WordAcc, NoLock, Preserve) { INDW, 16, DATW, 16 }
+    IndexField (INDW, DATW, WordAcc, NoLock, Preserve) { Offset (6), IDXW, 16 }
+    /* Partly behind the end of its region. */
+    Name (SIZE, 2)
+    OperationRegion (SMAL, SystemMemory, 0xE0001000, SIZE)
+    Field (SMAL, ByteAcc, NoLock, Preserve) { INSD, 16, OUTS, 8 }
+
     Device (\_SB.PCI0)
     {
         Name (_HID, EisaId ("PNP0A03"))
@@ -55,6 +64,9 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "FIELDS", 1)
     Method (I002) { Return (INDX) }
     Method (I003) { IDX2 = 5 IDX3 = 0x1234 Return (IDX2) }
     Method (I004) { Return (IDX3) }
+    Method (I005) { IDXW = 0x55AA Return (INDW) }
+    Method (E000) { INSD = 0x1234 Return (INSD) }
+    Method (E001) { OUTS = 1 Return (OUTS) }
     Method (B000) { BNK0 = 0x44 Return (BANK) }
     Method (B001) { BNK3 = 0xCDE Return (BNK3) }
     Method (B002) { Return (BANK) }
