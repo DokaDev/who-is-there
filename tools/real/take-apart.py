@@ -9,13 +9,13 @@ beside it. The dump has the bytes as they were. Without a dump, tables that hold
 dump in the text, and the source of DSDT and SSDT is put aside for compile.py.
 
 build/real/machines/HWID/NN-SIGN.bin      one table, NN is its place in the dump, from 01
-build/real/machines/HWID/tables.tsv       number, file, signature, length, from, address
+build/real/machines/HWID/tables.tsv       number, file, signature, length, from, address, length in the list
 build/real/machines.tsv                   HWID, type, make, model, from, number of tables
 build/real/source/HWID/NN-SIGN.dsl        source of AML, from every text
 build/real/taken.tsv                      what did not fit, one line each
 
-"from" is dump, text, source (no bytes yet: compile.py makes them) or left-out. MSDM and SLIC are left out:
-they carry the licence key of the machine and say nothing about its devices.
+"from" is dump, text, source (no bytes yet: compile.py makes them), nothing or left-out. MSDM and SLIC are
+left out: they carry licence data of the machine and say nothing about its devices.
 """
 import argparse
 import collections
@@ -179,8 +179,8 @@ def main():
         if wanted and hwid not in wanted:
             continue
         written, odd = read_text(repository.read(texts[name]))
-        tables = [("text" if data else "source" if source else "nothing", signature, "-", data)
-                  for signature, _, data, source in written]
+        tables = [("text" if data else "source" if source else "nothing", signature, "-", length or "-", data)
+                  for signature, length, data, source in written]
         if name in dumps:
             dumped, more = read_dump(repository.read(dumps[name]))
             odd += more
@@ -192,18 +192,18 @@ def main():
                     if shown is not None and shown != data[: len(shown)]:
                         odd.append("dump and text differ: " + signature.decode("ascii", "backslashreplace"))
                     counts["bytes in both"] += shown is not None
-            tables = [("dump", signature, address, data) for signature, address, data in dumped]
+            tables = [("dump", signature, address, "-", data) for signature, address, data in dumped]
 
         folder = root / "machines" / hwid
         folder.mkdir(parents=True)
         rows = []
-        for number, (origin, signature, address, data) in enumerate(tables, 1):
+        for number, (origin, signature, address, listed, data) in enumerate(tables, 1):
             if signature in LEFT_OUT:
                 origin, data = "left-out", None
             if data:
                 (folder / (file_name(number, signature) + ".bin")).write_bytes(data)
             rows.append((number, file_name(number, signature) + ".bin" if data else "-",
-                         signature.decode("ascii", "backslashreplace"), len(data or b""), origin, address))
+                         signature.decode("ascii", "backslashreplace"), len(data or b""), origin, address, listed))
             counts[origin] += 1
         for number, (signature, length, _, source) in enumerate(written, 1):
             if source is not None:
