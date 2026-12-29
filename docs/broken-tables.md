@@ -14,7 +14,7 @@ A *value* is what a kernel would use: numbers of CPUs, addresses, registers. Len
 | made right again | 107,847 | 15,689 | 17,718 | 57,028 | 17,412 | 16 % |
 | none (FACS) | 4,729 | 2,059 | 0 | 1,152 | 1,518 | 32 % |
 
-- Every change of a single byte makes the checksum wrong, so it is noticed in every table that has one. The 16 cases that are not are changes of several bytes whose sum is right by chance.
+- Every change of a single byte makes the checksum wrong, so it is noticed in every table that has one and is read. The 16 cases that are not are changes of several bytes whose sum is right by chance.
 - Same values and no remark with a wrong checksum: mostly the RSDT of q35. It is not looked at because there is a good XSDT.
 - The FACS has no checksum.
 - The shares depend on which changes are made. They are not a measure of tables in real machines.
@@ -49,8 +49,9 @@ What goes unnoticed (`make test` writes the counts for every value to `build/tab
 
 - Letters at the beginning, if they are still characters that can be printed: the table is gone. Whether a machine has to have it is not known to the library.
 - MADT: the numbers of CPUs, their flag "enabled", the numbers and addresses of I/O interrupt controllers, the interrupts in overrides.
-- FADT: the ports, the SCI, the value for the reset. Where a register is there twice, in the old and in the new form, a change of one of them is noticed, if the register is there at all.
+- FADT: the ports, the SCI, the flags, the value for the reset. Where a register is there twice, in the old and in the new form, a change of one of them is noticed, if the register is there at all.
 - MCFG: the address in steps of 1 MiB, segment and buses. HPET: the address in steps of 1024 bytes.
+- SRAT: the numbers of CPUs, their groups and their flag "enabled". FACS: length, flags and version; it has no checksum.
 - An entry that is missing. 321 cases, none with a remark. In 308 of them something is missing in what the library says, the other 13 are entries of the RSDT of q35, which is not looked at, or entries of a kind that is not read.
 - An entry of type 9 in the MADT, a CPU with a long number, whose type becomes 8 or 16: the length is right for these types too, and the CPU is gone.
 
@@ -74,7 +75,7 @@ Commit `143e42b`. Every byte of the code in the 42 DSDTs of QEMU, set to 0, to 0
 
 ## Random input
 
-A fuzzer that sees which lines were reached ([fuzz.c](../tests/fuzz.c)) ran for a minute at a time, up to 638,850 inputs, and found nothing in the library. Its inputs reached 97 % of the lines.
+A fuzzer that sees which lines were reached ([fuzz.c](../tests/fuzz.c)) ran for a minute at a time, last on commit `143e42b` with 891,465 inputs, and found nothing in the library. Its inputs reached 97 % of the lines. The same for AML that is read, not run: 1,120,884 inputs, nothing.
 
 To see what that is worth, six mistakes were put into copies of the library, one in each. The fuzzer found four of them within 12 s and one within 7 s. One it did not find in 30 s: a list in the MCFG that reads its last entry over the end of the table if the length does not fit. The changes above, which go through every length in turn, find this one at once. The MCFG had only been a small part of one large first input. With an input of its own the fuzzer needs less than 20 s.
 

@@ -9,7 +9,7 @@ test:
 	tests/fetch.sh
 	./dev tests/run.sh
 
-# Random input for the library, one minute with tables and one with AML.
+# Random input for the library, one minute each with tables, with AML that is read and with AML that is run.
 fuzz:
 	tests/fetch.sh
 	./dev tests/fuzz.sh 60
