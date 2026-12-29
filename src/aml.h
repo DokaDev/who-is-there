@@ -53,13 +53,12 @@ enum aml_kind {
 
 #define AML_NONE UINT32_MAX /* no such name */
 
-/* A name. They are in a list of the caller and know each other by their place in it. The root is the first.
- */
+/* A name. They are in a list of the caller and know each other by their place in it, the root is the first.
+   One that is `conditional` may not be there. */
 struct aml_name {
     uint8_t letters[4];
     uint8_t kind;      /* enum aml_kind */
-    bool conditional;  /* below an If or a While at the level of a table, or in such a place: may not be there
-                        */
+    bool conditional;  /* below an If or a While at the level of a table, or in such a place */
     uint8_t arguments; /* of a method */
     uint8_t flags;     /* of a method or a field, as they are in the table */
     uint32_t parent;
@@ -68,9 +67,10 @@ struct aml_name {
     uint32_t next;  /* of the same parent */
     uint32_t table; /* in the list of the tables; AML_NONE for the names that are there before any table */
     uint32_t letters_at;
-    uint32_t
-        at; /* the code of a method, the value of a Name(), what follows the name of a region, the terms */
-    uint32_t end;    /* before the name of a buffer field, the value for the bank register of a bank field */
+    /* The code of a method, the value of a Name(), what follows the name of a region, the terms before the
+       name of a buffer field, the value for the bank register of a bank field. */
+    uint32_t at;
+    uint32_t end;
     uint32_t target; /* of an alias; the region of a field; the index register of an index field */
     uint32_t second; /* the data register of an index field, the bank register of a bank field */
     uint32_t first_bit;

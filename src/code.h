@@ -73,12 +73,10 @@ struct aml_path {
     bool from_root;
 };
 
-/* Terms in terms, blocks in blocks. Outside of methods, 662 real machines need more than 10 and at most 12.
- */
+/* Terms in terms, blocks in blocks. Outside of methods, 662 real machines need at most 12. */
 #define AML_DEEPEST 64
 
-/* Each of these moves `at` behind what it has read, and returns false and moves nothing if that is not there.
- */
+/* Each moves `at` behind what it has read, or returns false and moves nothing if that is not there. */
 bool code_byte(struct aml_code *code, uint8_t *value);
 bool code_opcode(struct aml_code *code, uint16_t *opcode);
 bool code_length(struct aml_code *code, uint32_t *value); /* only the number, for bits of fields */
@@ -97,14 +95,15 @@ bool code_path(struct aml_code *code, struct aml_path *path);
    p        a length, up to the end of which everything belongs to it */
 const char *code_arguments(uint16_t opcode);
 
-/* Where it did not go on, and why. */
+/* What is wrong in a term, and where. */
 struct code_fault {
-    enum acpi_problem problem;
+    enum acpi_problem problem; /* ACPI_PROBLEMS: nothing */
     uint32_t at;
 };
 
 /* Step over a term with everything in it. Needs the names, for the number of arguments of a call. If it
-   returns false, `at` is somewhere in the term and `*fault` is set. */
+   returns false, `at` is somewhere in the term and `*fault` is set. A name that is not there is taken for one
+   without arguments: it returns true then, with ACPI_NO_NAME in `*fault`, which is left alone otherwise. */
 bool code_skip(const struct aml_names *names, struct aml_code *code, uint32_t depth,
                struct code_fault *fault);
 
