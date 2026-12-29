@@ -35,6 +35,7 @@ CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
 - All entries of the MADT: too many as soon as the machine has places for CPUs that are not there. With 3 CPUs in 8 places it is 5 too many. In the tables of QEMU, version 3 of the MADT, the flags of these entries are 0.
 - To start all others with one message, without any table: exactly the CPUs that are there. The last one had reported 10.4 to 10.6 ms after the first message, 10 ms of it are the wait that belongs to the start.
 - To start each number of the table by itself: the same. An empty place does not answer, so each one costs the whole limit in time.
+- Numbers from 255 on, tried with 0, 254, 255 and 299 in a machine with 300 places: the same results. The firmware had already switched the interrupt controller of the first CPU to numbers of 32 bits. If only the first CPU is switched and the others are not, they are still reached.
 
 PCI, 4 to 15 functions:
 
@@ -48,6 +49,8 @@ PCI, 4 to 15 functions:
 - Ids, classes, addresses and sizes are the same as QEMU says, and the same through ports and through memory.
 
 The times are from single starts while other things ran, final ones follow.
+
+Reset through the register and the value that the FADT names: works, with KVM and TCG. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 
 Broken tables, 225,256 cases, every one compared with what was read before the change ([broken-tables.md](docs/broken-tables.md)):
 
@@ -68,7 +71,7 @@ make check                 # library and its tests, build of the kernel
 make boot                  # the kernel in QEMU
 tools/boot.sh tcg          # the same without KVM
 make fuzz                  # random input for the library, one minute
-make compare               # 13 machines, compared with what QEMU says, about 4 minutes
+make compare               # the machines, compared with what QEMU says, some minutes
 ```
 
 GPL-2.0-or-later.
