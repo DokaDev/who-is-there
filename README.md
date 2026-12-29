@@ -49,6 +49,15 @@ PCI, 4 to 15 functions:
 
 The times are from single starts while other things ran, final ones follow.
 
+Broken tables, 225,256 cases, every one compared with what was read before the change ([broken-tables.md](docs/broken-tables.md)):
+
+- No case led to an access outside of a table or to a loop without an end.
+- With the checksum left wrong, other values without a remark came out in 18 of 112,680 cases, all of them changes of several bytes whose sum is right by chance.
+- With the checksum made right again it is 17,498 of 107,847. Mostly numbers and addresses that are as good as any other: the table alone cannot show that they are wrong.
+- An entry that is missing is never noticed.
+
+Tables of 785 real machines: 27 of 19,270 checksums are wrong, none of them in a table that this library reads.
+
 ## To repeat
 
 Needs podman, for the machine also `/dev/kvm`.
@@ -58,6 +67,7 @@ git submodule update --init
 make check                 # library and its tests, build of the kernel
 make boot                  # the kernel in QEMU
 tools/boot.sh tcg          # the same without KVM
+make fuzz                  # random input for the library, one minute
 make compare               # 13 machines, compared with what QEMU says, about 4 minutes
 ```
 

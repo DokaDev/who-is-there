@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-.PHONY: check test kernel boot compare clean
+.PHONY: check test kernel boot compare fuzz clean
 
 # Everything except the virtual machine.
 check: test kernel
@@ -8,6 +8,11 @@ check: test kernel
 test:
 	tests/fetch.sh
 	./dev tests/run.sh
+
+# Random input for the library, for one minute.
+fuzz:
+	tests/fetch.sh
+	./dev tests/fuzz.sh 60
 
 kernel:
 	./dev make -C kernel -j2
