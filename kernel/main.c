@@ -4,6 +4,7 @@
 #include "cpu.h"
 #include "exceptions.h"
 #include "firmware.h"
+#include "measure.h"
 #include "order.h"
 #include "physical.h"
 #include "power.h"
@@ -51,19 +52,36 @@ void kernel_main(const struct boot_info *info) {
 
     if (order_has("page-fault"))
         *(volatile int *)0xffffc00000000000 = 1;
+    if (order_has("triple-fault")) {
+        const struct [[gnu::packed]] {
+            uint16_t limit;
+            uint64_t base;
+        } nothing = {};
+        print("triple-fault\n");
+        __asm__ volatile("lidt %0; int3" : : "m"(nothing));
+    }
     if (order_has("run-over")) {
         volatile bool never = false;
         run_over(&never, 0);
     }
 
     firmware_read(info->rsdp_addr);
+    firmware_print();
+    firmware_map_pci();
     if (order_has("reset")) {
         print("reset\n");
         panic("reset: %s", firmware_fadt() ? power_reset(firmware_fadt()) : "no FADT");
     }
+    if (order_has("measure")) {
+        measure(info->rsdp_addr);
+        leave(true);
+    }
+    const bool cpus = order_has("cpus"), pci = order_has("pci"), all = !cpus && !pci;
     report_ask();
-    report_cpus();
-    report_pci();
+    if (cpus || all)
+        report_cpus();
+    if (pci || all)
+        report_pci();
     report_ask();
 
     print("end\n");

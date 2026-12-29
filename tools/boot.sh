@@ -3,10 +3,14 @@
 # Build the kernel, start it once in QEMU and print what it says:
 #   tools/boot.sh [kvm|tcg] [ORDER] [QEMU OPTIONS]
 # ORDER is one word or more with commas between them, "" for none:
+#     cpus            only the CPUs
+#     pci             only PCI
+#     x2              the first CPU calls the others with numbers of 32 bits, also if the firmware did not
 #     page-fault      ends in the report of a page fault
 #     run-over        the stack runs over its end: a double fault
 #     reset           starts the machine again through the register in the FADT. It is QEMU that says whether it
 #                     did, and then ends
+#     triple-fault    starts it again by an exception without a handler. With tcg only
 # The options give the machine another shape, as in
 #   tools/boot.sh kvm "" -smp 4,sockets=2,cores=2,maxcpus=8 -device pcie-root-port,id=a,chassis=1
 # Runs on the host. The exit status is 0 only if the kernel reported success, or if the machine was switched off

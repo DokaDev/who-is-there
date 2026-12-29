@@ -76,7 +76,8 @@ const char *power_off(const struct acpi_fadt *fadt, uint8_t type_a, uint8_t type
         write16(&fadt->pm1b_event, WAKE);
     /* First the kind of sleep, then the same with the bit that begins it. */
     const uint16_t value_a = (uint16_t)((read16(a) & ~(SLEEP_TYPE | SLEEP)) | (type_a & 7) << 10);
-    const uint16_t value_b = (uint16_t)((b->address ? read16(b) & ~(SLEEP_TYPE | SLEEP) : 0) | (type_b & 7) << 10);
+    const uint16_t value_b =
+        (uint16_t)((b->address ? read16(b) & ~(SLEEP_TYPE | SLEEP) : 0) | (type_b & 7) << 10);
     write16(a, value_a);
     if (b->address)
         write16(b, value_b);

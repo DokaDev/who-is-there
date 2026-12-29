@@ -8,9 +8,12 @@
 
 #include "acpi.h"
 
-/* Finds the tables and prints them, and reads those that the kernel needs. Maps the registers of PCI if there is a
-   table for them. */
+/* Finds the tables and reads those that the kernel needs. Prints nothing. */
 void firmware_read(uint64_t rsdp);
+void firmware_print(void);
+
+/* Maps the registers of PCI, if there is a table that says where they are. Once only. */
+void firmware_map_pci(void);
 
 /* Prints what the library has remarked since the last time. */
 void firmware_print_remarks(void);

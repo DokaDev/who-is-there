@@ -152,8 +152,8 @@ void pci_search(const struct pci_access *access, enum pci_search search, struct 
 /* The bits that stayed 0 are below the size, which is a power of two. */
 static uint32_t size_from(uint32_t answer) { return ~answer + 1; }
 
-static uint32_t try_ones(const struct pci_access *access, struct pci_place place, uint32_t offset, uint32_t ones,
-                         uint32_t old) {
+static uint32_t try_ones(const struct pci_access *access, struct pci_place place, uint32_t offset,
+                         uint32_t ones, uint32_t old) {
     access->write(place, offset, ones);
     uint32_t answer = access->read(place, offset);
     access->write(place, offset, old);
@@ -215,7 +215,8 @@ enum pci_sizes pci_read_bases(const struct pci_access *access, const struct pci_
     if (leave_alone)
         return PCI_SIZES_LEFT_ALONE;
     access->write(place, COMMAND, command);
-    bool put_back = (access->read(place, COMMAND) & 0xffff) == command && access->read(place, rom_offset) == old_rom;
+    bool put_back =
+        (access->read(place, COMMAND) & 0xffff) == command && access->read(place, rom_offset) == old_rom;
     for (unsigned i = 0; i < count; i++)
         put_back = put_back && access->read(place, BASE_0 + 4 * i) == old[i];
     return put_back ? PCI_SIZES_READ : PCI_SIZES_NOT_PUT_BACK;

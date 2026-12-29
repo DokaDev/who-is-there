@@ -43,13 +43,14 @@ _Atomic uint32_t others_tickets;
 alignas(16) uint8_t others_stacks[OTHERS_MOST][4096];
 
 static struct cpu_numbers reports[OTHERS_MOST];
+static struct cpu_state states[OTHERS_MOST];
 static _Atomic uint32_t reported;
 static uint64_t low;
 static struct others_start *start;
 
 struct cpu_numbers cpu_read_numbers(void) {
     const uint32_t last = cpuid(0, 0).a, last_extended = cpuid(0x80000000, 0).a;
-    struct cpu_numbers n = {.leaf_1 = cpuid(1, 0).b >> 24, .apic = apic_id()};
+    struct cpu_numbers n = {.leaf_1 = cpuid(1, 0).b >> 24, .apic = apic_id(), .x2 = apic_is_x2()};
     /* A leaf without a level says nothing. */
     struct cpuid leaf = last >= 0x0b ? cpuid(0x0b, 0) : (struct cpuid){};
     n.has_b = leaf.b & 0xffff;
@@ -66,9 +67,14 @@ uint32_t cpu_number(const struct cpu_numbers *n) {
     return n->has_1f ? n->leaf_1f : n->has_b ? n->leaf_b : n->has_8000001e ? n->leaf_8000001e : n->leaf_1;
 }
 
+static struct cpu_state read_state(void) {
+    return (struct cpu_state){read_cr0(), read_cr3(), read_cr4(), read_msr(0xc0000080), read_msr(0x277)};
+}
+
 void others_main(uint32_t ticket) {
     exceptions_init_other();
     reports[ticket] = cpu_read_numbers();
+    states[ticket] = read_state();
     atomic_fetch_add(&reported, 1);
     for (;;)
         __asm__ volatile("cli; hlt");
@@ -87,8 +93,8 @@ bool cpus_prepare(void) {
     for (uint32_t i = 0; i < length; i++)
         page[i] = others_code[i];
 
-    /* Their first tables: the lowest 2 MiB where they are, and the upper half of this CPU. The real tables may
-       lie above 4 GiB, where CR3 cannot point to before the CPU has 64 bits. */
+    /* Their first tables: the lowest 2 MiB where they are, and the upper half of this CPU. The real tables
+       may lie above 4 GiB, where CR3 cannot point to before the CPU has 64 bits. */
     uint64_t *tables = (uint64_t *)(page + PAGE);
     const uint64_t *top = physical_pointer(read_cr3() & 0x000ffffffffff000);
     for (int i = 256; i < 512; i++)
@@ -132,6 +138,7 @@ static struct cpu_call call(bool all, uint32_t id, uint32_t expected, uint64_t l
     const uint64_t begin = read_tsc(), limit = clock_ticks(limit_us);
     result.sent = send(all, id, APIC_INIT);
     clock_wait(10000);
+    result.start = read_tsc() - begin;
     result.sent = result.sent && send(all, id, begin_at_page);
     clock_wait(200);
     /* One that has already begun does not listen to a second one. */
@@ -141,7 +148,7 @@ static struct cpu_call call(bool all, uint32_t id, uint32_t expected, uint64_t l
         const uint32_t count = atomic_load(&reported);
         if (count != result.reported) {
             result.reported = count;
-            result.last_us = clock_microseconds(now);
+            result.last = now;
         }
         if (count >= expected || now > limit)
             break;
@@ -158,3 +165,9 @@ struct cpu_call cpus_call_all(uint32_t expected, uint64_t limit_us) {
 struct cpu_call cpus_call_one(uint32_t id, uint64_t limit_us) { return call(false, id, 1, limit_us); }
 
 const struct cpu_numbers *cpus_reported(uint32_t i) { return &reports[i]; }
+
+bool cpus_has_same_state(uint32_t i) {
+    const struct cpu_state own = read_state(), *other = &states[i];
+    return own.cr0 == other->cr0 && own.cr3 == other->cr3 && own.cr4 == other->cr4 &&
+           own.efer == other->efer && own.pat == other->pat;
+}

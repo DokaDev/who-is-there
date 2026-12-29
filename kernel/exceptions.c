@@ -70,6 +70,6 @@ void exceptions_init(void) {
 void exceptions_init_other(void) { load(gates_other); }
 
 void exception_report(const struct pushed *pushed) {
-    panic("exception %lu error=%lx rip=%lx rsp=%lx cr2=%lx cpu=%u", pushed->vector, pushed->error, pushed->rip,
-          pushed->rsp, read_cr2(), cpuid(1, 0).b >> 24);
+    panic("exception %lu error=%lx rip=%lx rsp=%lx cr2=%lx cpu=%u", pushed->vector, pushed->error,
+          pushed->rip, pushed->rsp, read_cr2(), cpuid(1, 0).b >> 24);
 }

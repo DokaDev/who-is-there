@@ -6,6 +6,7 @@
 #include "cpu.h"
 #include "cpus.h"
 #include "firmware.h"
+#include "order.h"
 #include "pci.h"
 #include "print.h"
 #include "serial.h"
@@ -31,7 +32,7 @@ static void print_numbers(const struct cpu_numbers *n) {
         print(" leaf1f=%u", n->leaf_1f);
     if (n->has_8000001e)
         print(" leaf8000001e=%u", n->leaf_8000001e);
-    print(" register=%u\n", n->apic);
+    print(" register=%u x2=%d\n", n->apic, n->x2);
 }
 
 /* How numbers are given out: which bits belong to the thread, the core and so on. */
@@ -77,6 +78,8 @@ static void report_call(const char *way, const struct acpi_madt *madt, const str
         print_numbers(n);
         if (!is_listed(madt, cpu_number(n)))
             print("cpu-not-listed way=%s id=%u\n", way, cpu_number(n));
+        if (!cpus_has_same_state(i))
+            print("cpu-other-state way=%s id=%u\n", way, cpu_number(n));
         for (uint32_t j = 0; j < i; j++)
             if (cpu_number(cpus_reported(j)) == cpu_number(n))
                 print("cpu-twice way=%s id=%u\n", way, cpu_number(n));
@@ -88,6 +91,10 @@ static void report_call(const char *way, const struct acpi_madt *madt, const str
 void report_cpus(void) {
     const struct acpi_madt *madt = firmware_madt();
     const uint64_t address = apic_init();
+    const bool x2_at_start = apic_is_x2();
+    /* The firmware does this by itself if there are numbers from 255 on. The others stay as they are. */
+    if (order_has("x2") && !apic_use_x2())
+        print("apic has no numbers above 254\n");
     if (madt && madt->local_apic != address)
         print("apic address=%lx, but in the table %lx\n", address, madt->local_apic);
     for (uint32_t i = 0; madt && i < madt->cpu_count; i++) {
@@ -101,7 +108,7 @@ void report_cpus(void) {
                                   : "off");
     }
     const struct cpu_numbers self = cpu_read_numbers();
-    print("apic address=%lx x2=%d\ncpu way=self", address, apic_is_x2());
+    print("apic address=%lx x2=%d x2_at_start=%d\ncpu way=self", address, apic_is_x2(), x2_at_start);
     print_numbers(&self);
     report_topology();
     if (!cpus_prepare()) {
@@ -113,16 +120,17 @@ void report_cpus(void) {
     const uint64_t limit = 1000000;
     struct cpu_call call = cpus_call_all(UINT32_MAX, limit);
     print("cpus way=all sent=%d arrived=%u reported=%u last_us=%lu\n", call.sent, call.arrived, call.reported,
-          call.last_us);
+          clock_microseconds(call.last));
     report_call("all", madt, &call);
 
     for (uint32_t i = 0; madt && i < madt->cpu_count; i++) {
         const uint32_t id = madt->cpus[i].apic_id;
         if (id == cpu_number(&self))
             continue;
-        call = cpus_call_one(id, limit);
-        print("cpus way=each called=%u sent=%d arrived=%u reported=%u last_us=%lu\n", id, call.sent, call.arrived,
-              call.reported, call.last_us);
+        /* There can be hundreds of places that are off. The slowest CPU so far took 1 ms after the start. */
+        call = cpus_call_one(id, madt->cpus[i].enabled ? limit : 30000);
+        print("cpus way=each called=%u sent=%d arrived=%u reported=%u last_us=%lu\n", id, call.sent,
+              call.arrived, call.reported, clock_microseconds(call.last));
         report_call("each", madt, &call);
     }
 }

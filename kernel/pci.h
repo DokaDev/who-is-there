@@ -31,7 +31,8 @@ bool pci_map_memory(uint16_t segment, uint64_t address, uint8_t first, uint8_t l
 
 enum pci_search {
     PCI_EVERY_PLACE, /* all 65536, whatever function 0 says */
-    PCI_BY_THE_RULE, /* all buses, the functions 1 to 7 only if function 0 is there and says that there are more */
+    PCI_BY_THE_RULE, /* all buses, the functions 1 to 7 only if function 0 is there and says that there are
+                        more */
     PCI_BRIDGES,     /* the same, but only bus 0 and what is behind the bridges found */
 };
 

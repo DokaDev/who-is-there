@@ -60,8 +60,9 @@ bool physical_kind(uint64_t address, uint32_t *kind) {
 }
 
 const char *physical_kind_name(uint32_t kind) {
-    static const char *const names[] = {"Reserved", "Usable",  "BootloaderReclaimable", "Kernel", "AcpiReclaimable",
-                                        "AcpiNvs",  "EfiRuntime", "Unusable"};
+    static const char *const names[] = {"Reserved",   "Usable",          "BootloaderReclaimable",
+                                        "Kernel",     "AcpiReclaimable", "AcpiNvs",
+                                        "EfiRuntime", "Unusable"};
     return kind < sizeof names / sizeof *names ? names[kind] : "Reserved";
 }
 

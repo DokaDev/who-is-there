@@ -34,10 +34,10 @@ class Failure(Exception):
 class Machine:
     """Use as a context manager. QEMU never outlives the block."""
 
-    def __init__(self, accel, order="", options=(), limit=0, echo=False):
+    def __init__(self, accel, order="", options=(), limit=0, echo=False, image="boot.img"):
         self.cpu, usual = ACCEL[accel]
         self.accel, self.order, self.options, self.echo = accel, order, list(options), echo
-        self.limit = limit or usual
+        self.limit, self.image = limit or usual, HERE / image
         self.lines = []    # what the kernel has printed
         self.answers = []  # one dictionary for each "ask"
         self.events = []
@@ -79,7 +79,7 @@ class Machine:
             "-nodefaults", "-display", "none", "-no-reboot",
             "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={OVMF}/OVMF_CODE_4M.fd",
             "-drive", f"if=pflash,format=raw,unit=1,file={folder}/vars.fd",
-            "-drive", f"format=raw,snapshot=on,file={HERE}/boot.img",
+            "-drive", f"format=raw,snapshot=on,file={self.image}",
             "-chardev", f"socket,id=com1,path={folder}/serial", "-serial", "chardev:com1",
             "-qmp", f"unix:{folder}/qmp", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", *self.options]
         if self.order:  # QEMU takes no empty text

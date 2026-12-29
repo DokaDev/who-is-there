@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 enum : uint32_t {
-    APIC_INIT = 0x4500, /* and bit 14, which is "assert" */
+    APIC_INIT = 0x4500,  /* and bit 14, which is "assert" */
     APIC_START = 0x4600, /* plus the number of the page */
 };
 

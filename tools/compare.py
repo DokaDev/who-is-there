@@ -6,15 +6,18 @@ Runs inside the toolchain container of first-light, see tools/compare.sh. One li
 accelerator, way, how many are there, found, missing, too much. "missing" is there and was not found, "too much"
 was found and is not there. A line ends with "UNEXPECTED" and what it is about if the difference is another one
 than the list below says. Exit status 1 if there is such a line, or if the kernel did not come to its end.
+What the kernel has printed stays in logs/ beside this file.
 """
+import argparse
 import collections
 import sys
 
-from machine import ACCEL, SUCCESS, Failure, Machine
+from machine import ACCEL, ENDS, HERE, SUCCESS, Failure, Machine
 
 # CPUs and functions on PCI that the options ask for: known without asking anybody. `different` has the ways
-# that are expected not to find exactly what is there: (missing, too much).
-Shape = collections.namedtuple("Shape", "options cpus functions different", defaults=[{}])
+# that are expected not to find exactly what is there: (missing, too much). `order` is for the kernel, to leave
+# out a part that takes long and says nothing new.
+Shape = collections.namedtuple("Shape", "options cpus functions different order", defaults=[{}, ""])
 
 BRIDGES = "ports-bridges", "memory-bridges"
 BY_THE_RULE = *BRIDGES, "ports-rule", "memory-rule"
@@ -32,6 +35,14 @@ MACHINES = {
     # One of the places is taken, but not the next one.
     "far-place": Shape("-smp 1,sockets=2,cores=2,threads=2,maxcpus=8 -device CPU,socket-id=1,core-id=1,thread-id=1",
                        2, 4, {"table-all": (0, 6)}),
+    # Numbers from 255 on do not fit into the old form of the table and of a call.
+    "far-numbers": Shape("-machine q35,kernel-irqchip=split -device intel-iommu,intremap=on,eim=on "
+                         "-smp 1,sockets=300,cores=1,threads=1,maxcpus=300 "
+                         "-device CPU,socket-id=254,core-id=0,thread-id=0 "
+                         "-device CPU,socket-id=255,core-id=0,thread-id=0 "
+                         "-device CPU,socket-id=299,core-id=0,thread-id=0", 4, 5, {"table-all": (0, 296)}, "cpus"),
+    # The first CPU uses 32 bits for the numbers, the others still 8.
+    "mixed": Shape("-smp 6,sockets=2,cores=3,threads=1", 6, 4, {}, "cpus,x2"),
     # Function 0 with more functions, and numbers left out between them.
     "first-bus": Shape("-device virtio-rng-pci,bus=pcie.0,addr=4.0,multifunction=on "
                        "-device virtio-rng-pci,bus=pcie.0,addr=4.3 -device qemu-xhci,bus=pcie.0,addr=4.7 "
@@ -49,6 +60,17 @@ MACHINES = {
     # Against the rules of PCI, but QEMU allows it.
     "no-function-0": Shape("-device virtio-rng-pci,bus=pcie.0,addr=5.2", 1, 5,
                            {way: (1, 0) for way in BY_THE_RULE}),
+    # Everything at once, for tools/kernel_mistakes.py.
+    "all": Shape("-smp 4,sockets=2,cores=3,threads=1,maxcpus=6 "
+                 "-device pcie-root-port,id=a,chassis=1,bus=pcie.0,addr=3.0,multifunction=on "
+                 "-device pcie-root-port,id=b,chassis=2,bus=pcie.0,addr=3.1 -device x3130-upstream,id=c,bus=b "
+                 "-device xio3130-downstream,id=d,bus=c,chassis=3 -device virtio-net-pci,bus=d "
+                 "-device e1000e,bus=a -device pci-serial,bus=pcie.0 "
+                 "-device virtio-rng-pci,bus=pcie.0,addr=5.0,multifunction=on "
+                 "-device virtio-rng-pci,bus=pcie.0,addr=5.6 -device pxb-pcie,id=e,bus_nr=128,bus=pcie.0 "
+                 "-device pcie-root-port,id=f,bus=e,chassis=4 -device virtio-net-pci,bus=f", 4, 16,
+                 {"table-all": (0, 2), **{way: (2, 0) for way in BRIDGES}}),
+    "reset": Shape("", 1, 4, {}, "reset"),
     # An older machine, without registers of PCI in memory. Host bridge, ISA bridge, IDE, power.
     "old": Shape("-machine pc -smp 2", 2, 4),
     "old-second-root": Shape("-machine pc -device pxb,id=a,bus_nr=128,bus=pci.0 -device e1000,bus=a", 1, 7,
@@ -88,7 +110,8 @@ def truth_of_bases(answer):
 
 
 class Comparison:
-    def __init__(self, name, accel):
+    def __init__(self, name, accel, image, limit):
+        self.image, self.limit = image, limit
         self.name, self.accel, self.shape, self.failed = name, accel, MACHINES[name], False
 
     def line(self, way, there, found, note=""):
@@ -119,8 +142,9 @@ class Comparison:
                     table.append((int(cpu["id"]), cpu["state"]))
                 else:
                     ways[cpu["way"]].append(int(cpu["id"]))
-                    different = {v for k, v in cpu.items() if k.startswith("leaf") or k == "register"}
-                    if different != {cpu["id"]}:
+                    number, narrow = int(cpu["id"]), {"leaf1"} if cpu["x2"] == "1" else {"leaf1", "register"}
+                    if any(int(v) != (number & 0xff if k in narrow else number)
+                           for k, v in cpu.items() if k.startswith("leaf") or k == "register"):
                         self.wrong(f"numbers of one CPU differ: {line}")
         self.line("table-enabled", there, [n for n, state in table if state == "enabled"])
         self.line("table-all", there, [n for n, state in table], f"{len(answer['places'])} places")
@@ -174,17 +198,25 @@ class Comparison:
     def run(self):
         cpu = f"{ACCEL[self.accel][0]}-x86_64-cpu"
         options = self.shape.options.replace("CPU,", f"{cpu},").split()
-        with Machine(self.accel, "", options) as machine:
-            machine.run()
+        with Machine(self.accel, self.shape.order, options, self.limit, image=self.image) as machine:
+            try:
+                machine.run()
+            finally:
+                log = HERE / "logs" / f"{self.name}-{self.accel}.log"
+                log.parent.mkdir(exist_ok=True)
+                log.write_text("\n".join(machine.lines) + "\n")
         lines = machine.lines
+        if self.shape.order in ENDS:
+            self.line(self.shape.order, {machine.expected_end()}, [machine.end()])
+            return
         if machine.end() != SUCCESS or len(machine.answers) != 2:
             self.wrong(f"QEMU ended with {machine.end()} after {len(machine.answers)} questions")
-            print("\n".join(lines[-20:]))
             return
         before, after = machine.answers
         self.compare_cpus(lines, before)
-        self.compare_functions(lines, before["pci"])
-        self.compare_bases(lines, before["pci"])
+        if "cpus" not in self.shape.order:
+            self.compare_functions(lines, before["pci"])
+            self.compare_bases(lines, before["pci"])
         if before["pci"] != after["pci"]:
             self.wrong("PCI is not as it was before the kernel looked")
         for line in lines:
@@ -197,8 +229,13 @@ def main():
     if sys.argv[1:] == ["list"]:
         print("\n".join(MACHINES))
         return
-    accel, name = sys.argv[1:]
-    comparison = Comparison(name, accel)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("accel", choices=ACCEL)
+    parser.add_argument("machine", choices=MACHINES)
+    parser.add_argument("--image", default="boot.img", help="beside this file")
+    parser.add_argument("--limit", type=int, default=0, help="in seconds")
+    arguments = parser.parse_args()
+    comparison = Comparison(arguments.machine, arguments.accel, arguments.image, arguments.limit)
     try:
         comparison.run()
     except Failure as failure:
