@@ -325,6 +325,13 @@ static struct aml_code code_of(const struct aml_names *names, uint32_t name) {
                              .scope = name};
 }
 
+/* A name that is conditional like the place where it is, is as certain as that place. */
+static bool counts_there(const struct aml_names *names, uint32_t name) {
+    const struct aml_name *this = &names->list[name];
+    return !this->uncertain &&
+           (!this->conditional || (this->parent != AML_NONE && names->list[this->parent].conditional));
+}
+
 bool code_constant(const struct aml_names *names, struct aml_code *code, struct aml_constant *value) {
     if (code->at >= code->end || !starts_name(code->bytes[code->at]))
         return read_constant(names, code, value);
@@ -332,15 +339,18 @@ bool code_constant(const struct aml_names *names, struct aml_code *code, struct 
     if (!code_path(code, &path))
         return false;
     uint32_t name = names_find(names, code->scope, &path);
-    if (name == AML_NONE || names->list[name].kind != AML_VALUE || names->list[name].table == AML_NONE)
+    if (name == AML_NONE || names->list[name].kind != AML_VALUE || names->list[name].table == AML_NONE ||
+        !counts_there(names, name))
         return false;
     struct aml_code there = code_of(names, name);
     return read_constant(names, &there, value);
 }
 
-enum aml_known aml_constant(const struct aml_names *names, uint32_t name, struct aml_constant *value) {
+enum aml_known names_constant(const struct aml_names *names, uint32_t name, struct aml_constant *value,
+                              bool *counts) {
     if (name == AML_NONE)
         return AML_NOT_THERE;
+    *counts = counts_there(names, name);
     if (names->list[name].table == AML_NONE)
         return AML_HAS_TO_RUN;
     struct aml_code code = code_of(names, name);
@@ -351,6 +361,12 @@ enum aml_known aml_constant(const struct aml_names *names, uint32_t name, struct
         code_constant(names, &code, value))
         return AML_RETURNS;
     return AML_HAS_TO_RUN;
+}
+
+enum aml_known aml_constant(const struct aml_names *names, uint32_t name, struct aml_constant *value) {
+    bool counts;
+    enum aml_known known = names_constant(names, name, value, &counts);
+    return known == AML_NOT_THERE || counts ? known : AML_HAS_TO_RUN;
 }
 
 bool acpi_off_by_names(const struct aml_names *names, struct acpi_off *off) {

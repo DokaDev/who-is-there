@@ -1,0 +1,13 @@
+root	\_SB_.RTA0	constant	1	32	255
+root	\_SB_.RTA1	constant	0	64	255
+root	\_SB_.RTB0	run	0	0	255
+root	\_SB_.RTB1	run	0	96	255
+root	\_SB_.RTB2	run	0	112	255
+root	\_SB_.RTC0	run	0	0	255
+root	\_SB_.RTC1	run	0	0	255
+root	\_SB_.RTC2	constant	0	0	255
+root	\_SB_.RTD0	run	0	0	255
+root	\_SB_.RTD1	run	0	0	255
+root	\_SB_.RTD2	run	0	0	255
+root	\_SB_.RTD3	constant	0	176	255
+root	\_SB_.RTE2	run	0	224	255

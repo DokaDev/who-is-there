@@ -36,6 +36,7 @@ enum aml_code_byte {
     CODE_CREATE_BYTE = 0x8c,
     CODE_CREATE_BIT = 0x8d,
     CODE_CREATE_QWORD = 0x8f,
+    CODE_COPY = 0x9d,
     CODE_IF = 0xa0,
     CODE_ELSE = 0xa1,
     CODE_WHILE = 0xa2,
@@ -103,12 +104,17 @@ struct code_fault {
 
 /* Step over a term with everything in it. Needs the names, for the number of arguments of a call. If it
    returns false, `at` is somewhere in the term and `*fault` is set. A name that is not there is taken for one
-   without arguments: it returns true then, with ACPI_NO_NAME in `*fault`, which is left alone otherwise. */
+   without arguments: it returns true then, with ACPI_NO_NAME in `*fault`, which is left alone otherwise.
+   Only for code at the level of a table: a name that something is stored in is marked as `uncertain`. */
 bool code_skip(const struct aml_names *names, struct aml_code *code, uint32_t depth,
                struct code_fault *fault);
 
 /* A constant, or the name of one. False if it has to be run. */
 bool code_constant(const struct aml_names *names, struct aml_code *code, struct aml_constant *value);
+
+/* As aml_constant, but gives the constant even if it may not count, and says so in `*counts`. */
+enum aml_known names_constant(const struct aml_names *names, uint32_t name, struct aml_constant *value,
+                              bool *counts);
 
 static inline bool starts_name(uint8_t byte) {
     return (byte >= 'A' && byte <= 'Z') || byte == '_' || byte == CODE_ROOT || byte == CODE_PARENT ||

@@ -193,7 +193,7 @@ def names(program, keep, wanted):
                 count(kind, name, "missing", f"{path} {theirs}")
                 continue
             conditional, our_kind, our_value = got[path]
-            where = "below an If: " if conditional == "if" else ""
+            where = {"if": "below an If: ", "uncertain": "uncertain: ", "-": ""}[conditional]
             if our_kind != theirs:
                 count(kind, name, where + f"{our_kind} for {theirs}", path)
             elif our_value.startswith("String"):
@@ -212,8 +212,7 @@ def names(program, keep, wanted):
             count(kind, name, "below an If: not there" if got[path][0] == "if" else "too much", path)
     table(counts, examples, ("tables", "outcome"))
     wrong = ("missing", "too much", "no room", "acpiexec has no names", "other value")
-    # In our own tables, code outside of methods changes values.
-    return not any(outcome.startswith(wrong[:4] if kind == "own" else wrong) for kind, outcome in counts if kind != "real")
+    return not any(outcome.startswith(wrong) for kind, outcome in counts if kind != "real")
 
 
 def main():

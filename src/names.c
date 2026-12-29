@@ -89,6 +89,7 @@ uint32_t names_add(struct aml_names *names, uint32_t from, const struct aml_path
         return AML_NONE;
     }
     name->kind = (uint8_t)kind;
+    name->uncertain = true;
     name->arguments = name->flags = 0;
     name->target = name->second = AML_NONE;
     name->first_bit = name->bits = 0;

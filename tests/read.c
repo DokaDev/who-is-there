@@ -70,11 +70,19 @@ static void test_wrong_code(void) {
           is_number("AAAA", 1) && remarks.count == 0);
     /* What may be there does not stand in the way of what is there for certain, with everything in it. */
     CHECK(READ(0xa0, 8, 0, 0x08, N('A', 'A', 'A', 'A'), 0, 0x08, N('A', 'A', 'A', 'A'), 1) &&
-          is_number("AAAA", 1) && !list[aml_find(&names, 0, "AAAA")].conditional && remarks.count == 0);
+          !list[aml_find(&names, 0, "AAAA")].conditional && remarks.count == 0);
     CHECK(READ(0xa0, 15, 0, 0x5b, 0x82, 11, N('D', 'E', 'V', '0'), 0x08, N('A', 'A', 'A', 'A'), 0, /* to 52 */
                0x5b, 0x82, 11, N('D', 'E', 'V', '0'), 0x08, N('A', 'A', 'A', 'A'), 1));
-    CHECK(is_number("DEV0.AAAA", 1) && !list[aml_find(&names, 0, "DEV0.AAAA")].conditional &&
+    CHECK(!list[aml_find(&names, 0, "DEV0.AAAA")].conditional &&
           !list[aml_find(&names, 0, "DEV0")].conditional && remarks.count == 0);
+    /* But which of the two values counts is not known, and neither is what was stored in. */
+    CHECK(!is_number("DEV0.AAAA", 1) && list[aml_find(&names, 0, "DEV0.AAAA")].uncertain);
+    CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 1, 0x70, 0, N('A', 'A', 'A', 'A')) && !is_number("AAAA", 1));
+    CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 1, 0x9d, 0, N('A', 'A', 'A', 'A')) && !is_number("AAAA", 1));
+    CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 1, 0x75, N('A', 'A', 'A', 'A')) && !is_number("AAAA", 1));
+    CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 1, 0x70, N('A', 'A', 'A', 'A'), 0x60) && is_number("AAAA", 1));
+    CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 1, 0x70, 0x87, N('A', 'A', 'A', 'A'), 0x60) &&
+          is_number("AAAA", 1));
     /* The root is no name to declare. */
     CHECK(READ(0x08, 0x5c, 0, 1) && only_remark(ACPI_TWICE, 36));
     /* Above the root is nothing. */
@@ -178,13 +186,16 @@ static void test_ids(void) {
     CHECK(READ(0x5b, 0x82, 15, N('D', 'E', 'V', '0'), 0x08, N('_', 'C', 'I', 'D'), 0x0c, 0x41, 0xd0, 0x0a,
                0x03));
     uint32_t device = aml_find(&names, 0, "DEV0");
-    CHECK(aml_has_id(&names, device, "PNP0A03") && !aml_has_id(&names, device, "PNP0A08"));
+    CHECK(aml_has_id(&names, device, "PNP0A03") == AML_CONSTANT &&
+          aml_has_id(&names, device, "PNP0A08") == AML_NOT_THERE);
     CHECK(READ(0x5b, 0x82, 19, N('D', 'E', 'V', '0'), 0x08, N('_', 'H', 'I', 'D'), 0x0d, 'P', 'N', 'P', '0',
                'A', '0', '8', 0));
-    CHECK(!aml_has_id(&names, device, "PNP0A03") && aml_has_id(&names, device, "PNP0A08"));
+    CHECK(aml_has_id(&names, device, "PNP0A03") == AML_NOT_THERE &&
+          aml_has_id(&names, device, "PNP0A08") == AML_CONSTANT);
     CHECK(READ(0x5b, 0x82, 28, N('D', 'E', 'V', '0'), 0x08, N('_', 'C', 'I', 'D'), 0x12, 17, 2, 0x0c, 0x41,
                0xd0, 0x0a, 0x03, 0x0d, 'A', 'C', 'P', 'I', '0', '0', '1', '6', 0));
-    CHECK(aml_has_id(&names, device, "PNP0A03") && !aml_has_id(&names, device, "PNP0A08"));
+    CHECK(aml_has_id(&names, device, "PNP0A03") == AML_CONSTANT &&
+          aml_has_id(&names, device, "PNP0A08") == AML_NOT_THERE);
 
     /* Buses 16 to 31 after a descriptor for ports, then cut off at every byte. */
     static const uint8_t resources[] = {0x47, 1, 0xf8, 0x0c, 0xf8, 0x0c, 1, 8, 0x88, 13, 0, 2,    0xc,

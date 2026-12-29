@@ -57,10 +57,11 @@ enum aml_kind {
    One that is `conditional` may not be there. */
 struct aml_name {
     uint8_t letters[4];
-    uint8_t kind;      /* enum aml_kind */
-    bool conditional;  /* below an If or a While at the level of a table, or in such a place */
-    uint8_t arguments; /* of a method */
-    uint8_t flags;     /* of a method or a field, as they are in the table */
+    uint8_t kind;         /* enum aml_kind */
+    bool conditional : 1; /* below an If or a While at the level of a table, or in such a place */
+    bool uncertain : 1;   /* it is there, but code at the level of a table can have changed the value */
+    uint8_t arguments;    /* of a method */
+    uint8_t flags;        /* of a method or a field, as they are in the table */
     uint32_t parent;
     uint32_t first; /* child; AML_NONE if there is none */
     uint32_t last;
@@ -103,12 +104,16 @@ uint32_t aml_find(const struct aml_names *names, uint32_t from, const char *path
 /* Only directly below `parent`. For _HID and the like, which say something about the place where they are. */
 uint32_t aml_find_below(const struct aml_names *names, uint32_t parent, const char *letters);
 
-/* What a reader can know about the value of a name. */
+/* What a reader can know about the value of a name. Code that is run while the tables are loaded can change
+   it. What the reader sees of that: a store to the name itself, and another declaration below an If before
+   this one, which counts if the If is run. What it does not see: a store in a method that is called, through
+   a reference or through a field of a buffer. What is run later, _INI for example, can change every value. */
 enum aml_known {
     AML_NOT_THERE, /* no such name */
-    AML_CONSTANT,  /* the value is in the table. Code that runs can still change it */
+    AML_CONSTANT,  /* the value is in the table */
     AML_RETURNS,   /* a method that does nothing but return a constant */
-    AML_HAS_TO_RUN /* anything else */
+    /* Anything else, and what may not count: `uncertain`, or `conditional` in a place that is not. */
+    AML_HAS_TO_RUN
 };
 
 enum aml_type { AML_NUMBER, AML_STRING, AML_BUFFER, AML_PACKAGE };
@@ -123,16 +128,18 @@ struct aml_constant {
 enum aml_known aml_constant(const struct aml_names *names, uint32_t name, struct aml_constant *value);
 
 /* What a device says about itself in _HID or _CID: is it, or can it be used like, an `id` like "PNP0A03"?
-   Only constants are looked at. ACPI 6.1.2, 6.1.5. */
-bool aml_has_id(const struct aml_names *names, uint32_t device, const char *id);
+   AML_CONSTANT: yes. AML_HAS_TO_RUN: a constant says so, but whether it counts has to be run. AML_NOT_THERE:
+   no constant says so. ACPI 6.1.2, 6.1.5. */
+enum aml_known aml_has_id(const struct aml_names *names, uint32_t device, const char *id);
 
 /* Where PCI begins: a bridge from the CPU to a first bus. ACPI 6.5.5, 6.5.6. */
 struct acpi_root {
     uint32_t name;
     uint16_t segment;
     uint8_t first_bus;
-    uint8_t last_bus;    /* 255 if nothing says where it ends */
-    enum aml_known from; /* AML_HAS_TO_RUN: something of it has to be run, and what is here is not certain */
+    uint8_t last_bus; /* 255 if nothing says where it ends */
+    /* AML_HAS_TO_RUN: something of it has to be run, perhaps whether it is a root at all. */
+    enum aml_known from;
 };
 
 struct acpi_roots {

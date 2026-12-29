@@ -224,15 +224,13 @@ const char *code_arguments(uint16_t opcode) {
     case 0x5b28: /* FromBCD */
     case 0x5b29: /* ToBCD */
         return "tT";
-    case 0x9d: /* CopyObject */
+    case CODE_COPY:
         return "tr";
     case 0x71: /* RefOf */
     case 0x8e: /* ObjectType */
         return "r";
     case 0x75:   /* Increment */
     case 0x76:   /* Decrement */
-    case 0x83:   /* DerefOf */
-    case 0x87:   /* SizeOf */
     case 0x5b24: /* Signal */
     case 0x5b26: /* Reset */
     case 0x5b27: /* Release */
@@ -277,6 +275,8 @@ const char *code_arguments(uint16_t opcode) {
     case 0x94: /* LGreater */
     case 0x95: /* LLess */
         return "tt";
+    case 0x83: /* DerefOf */
+    case 0x87: /* SizeOf */
     case 0x92: /* LNot */
     case CODE_RETURN:
     case 0x5b21: /* Stall */
@@ -350,6 +350,17 @@ static bool skip_argument(const struct aml_names *names, struct aml_code *code, 
     return true;
 }
 
+/* If a name comes next, the value of it does not stay what the table says. The names are not const behind the
+   pointer in `names`. */
+static void mark_stored(const struct aml_names *names, struct aml_code code) {
+    struct aml_path path;
+    if (code.at >= code.end || !starts_name(code.bytes[code.at]) || !code_path(&code, &path))
+        return;
+    uint32_t name = names_find(names, code.scope, &path);
+    if (name != AML_NONE)
+        names->list[name].uncertain = true;
+}
+
 /* Never goes deeper than AML_DEEPEST, and every round of a loop is an argument. Each term has at least one
    byte of its own, so all of it takes no more steps than the piece of code has bytes. */
 bool code_skip(const struct aml_names *names, struct aml_code *code, uint32_t depth,
@@ -377,8 +388,11 @@ bool code_skip(const struct aml_names *names, struct aml_code *code, uint32_t de
     const char *arguments = code_opcode(code, &opcode) ? code_arguments(opcode) : NULL;
     if (!arguments)
         return stop(fault, ACPI_OPCODE, start);
-    for (; *arguments; arguments++)
+    for (; *arguments; arguments++) {
+        if (*arguments == 'T' || (opcode == CODE_COPY && *arguments == 'r'))
+            mark_stored(names, *code);
         if (!skip_argument(names, code, *arguments, depth, fault))
             return false;
+    }
     return true;
 }

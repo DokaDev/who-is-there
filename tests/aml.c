@@ -6,7 +6,7 @@
    Each MACHINE is its DSDT, then its SSDTs, with commas between the files. */
 
 #define _POSIX_C_SOURCE 200809L
-#include "../src/aml.h"
+#include "../src/code.h"
 #include "fake.h"
 
 #include <inttypes.h>
@@ -115,8 +115,10 @@ static void show_name(const struct machine *machine, uint32_t name) {
     const struct aml_names *names = &machine->names;
     const struct aml_name *this = &names->list[name];
     show_path(names, name);
-    printf("\t%s\t%s\t", this->conditional ? "if" : "-", kinds[this->kind]);
     struct aml_constant value;
+    bool counts = true;
+    enum aml_known known = names_constant(names, name, &value, &counts);
+    printf("\t%s\t%s\t", this->conditional ? "if" : counts ? "-" : "uncertain", kinds[this->kind]);
     switch (this->kind) {
     case AML_METHOD:
         printf("%u %" PRIu32, this->arguments, this->end - this->at);
@@ -142,7 +144,7 @@ static void show_name(const struct machine *machine, uint32_t name) {
         printf("%.4s", (const char *)names->list[this->target].letters);
         break;
     case AML_VALUE:
-        if (aml_constant(names, name, &value) != AML_CONSTANT) {
+        if (known != AML_CONSTANT) {
             printf("?");
             break;
         }
@@ -193,11 +195,7 @@ static void show_devices(struct machine *machine) {
         printf("\t%s", names->list[name].conditional ? "if" : "-");
         for (size_t i = 0; i < sizeof letters / sizeof *letters; i++) {
             struct aml_constant value;
-            uint32_t below = aml_find_below(names, name, letters[i]);
-            /* What is below an If in a device that is always there: whether it counts has to be run. */
-            bool maybe =
-                below != AML_NONE && names->list[below].conditional && !names->list[name].conditional;
-            printf("\t%s", known[maybe ? AML_HAS_TO_RUN : aml_constant(names, below, &value)]);
+            printf("\t%s", known[aml_constant(names, aml_find_below(names, name, letters[i]), &value)]);
         }
         putchar('\n');
     }

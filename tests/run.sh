@@ -40,6 +40,7 @@ clang $flags $sanitize -O1 src/*.c tests/fake.c tests/aml.c -o "$out/aml"
 for what in off names; do
     python3 -I tests/acpiexec.py "$what" "$out/aml" "$out/exec" "$out/qemu" "$out/asl"
 done
+"$out/aml" devices "$out/asl/roots.aml" | grep '^root' | diff tests/asl/roots.txt -
 
 # The same tables, broken. All counts are in build/tables/broken.txt.
 # shellcheck disable=SC2086
