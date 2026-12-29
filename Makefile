@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-.PHONY: check test kernel boot compare mistakes times sizes fuzz clean
+.PHONY: check test kernel boot compare mistakes library-mistakes times sizes fuzz clean
 
 # Everything except the virtual machine.
 check: test kernel
@@ -29,6 +29,10 @@ compare:
 # Mistakes put into the kernel on purpose, one at a time: does the comparison notice? Never with KVM.
 mistakes:
 	tools/kernel_mistakes.py
+
+# The same for the library: do its tests notice?
+library-mistakes: test
+	./dev python3 -I tests/library_mistakes.py
 
 # How long each way takes, over 5 starts, and how much code it needs.
 times:

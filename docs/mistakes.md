@@ -1,5 +1,7 @@
 # Mistakes on purpose
 
+## In the kernel
+
 A single mistake is put into a copy of the kernel, the machine is started, and the comparison with what QEMU says shows whether anybody would notice. 2026-12-29, commit `6033c74`. All without KVM: some of these kernels have wrong page tables or send INIT to themselves.
 
 `make mistakes`, or `tools/kernel_mistakes.py` with a part of a name to run only some. Each one runs on the machine that has everything, or on the ones that were made for it, until one of them notices.
@@ -54,3 +56,33 @@ No effect, and not noticed on the machines that they ran on:
 
 - The reasons follow from how QEMU and these machines are made. Only the two about the ROM were looked at one by one in the machine.
 - Some would matter on real hardware: a single start message, no wait after INIT, registers of devices mapped with caches. No machine here can show that.
+
+## In the library
+
+The same with the code that reads the tables and runs AML: the mistake is put into a copy, and every step of `make test` is run with it. Commit `143e42b`, `make library-mistakes`, 20 minutes.
+
+| Part of the library | Mistakes | Noticed | No effect |
+|---|---|---|---|
+| data tables: RSDP, XSDT, MADT, FADT, MCFG, HPET, SRAT | 75 | 75 | 0 |
+| value for off, looked for in the bytes | 8 | 8 | 0 |
+| AML read without running it | 45 | 45 | 0 |
+| AML run | 100 | 99 | 1 |
+| all | 228 | 227 | 1 |
+
+Which test notices it:
+
+| Test | Notices | Nobody else does |
+|---|---|---|
+| tables written by hand, each for one rule | 164 | 111 |
+| AML run, against the reference implementation | 75 | 52 |
+| names after loading, against the same | 14 | 2 |
+| data tables, against `iasl` | 13 | 0 |
+| roots of PCI, against a list | 12 | 3 |
+| value for off, against the reference implementation | 4 | 0 |
+| one byte of AML changed | 9 | 3 |
+| data tables changed | 19 | 0 |
+
+- The one without an effect: the size is looked at a second time when something is stored in an element of a buffer or package. The first look is enough, since an object keeps its size.
+- The first list had 222 mistakes, and the tests of that time noticed 179 of them. 9 more only changed how often a changed table gave another value, which is no test. 34 nobody noticed. Tests were written for these 43. The list has changed a little since, with a rule for references to something that is gone.
+- The tables of QEMU alone are not enough: 111 are noticed only by tables that were written for one rule each. Firmware that works keeps nearly all of the rules, so it does not show what happens if one is broken.
+- The tables of real machines are not among these steps.
