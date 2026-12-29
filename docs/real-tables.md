@@ -41,7 +41,7 @@ So a kernel that counts entries is wrong on about half of these machines, and on
 
 ## PCI
 
-781 machines have an MCFG, each with one range, all for segment 0. The range covers 256 buses on 381 machines, 64 on 247, 128 on 107, the other 46 between 3 and 252.
+781 machines have an MCFG, each with one range, all for segment 0. The range covers 256 buses on 381 machines, 64 on 247, 128 on 107, the other 46 between 3 and 252. 8 machines have two MCFGs that differ; the counts are from the first one.
 
 ## Registers
 
@@ -62,7 +62,7 @@ For the 662 machines whose AML is there as bytes. Right is what `acpiexec` evalu
 | the name `\_S5`, after the start of the AML has been run, with made-up registers | 662 | 0 | 0 |
 
 - On the 3 machines where the first way finds nothing (2148E87727EE, 428B8D25DDA9, BCEEED753BA5) the name is in an SSDT.
-- The letters are there exactly once on every machine, and what follows are plain numbers of 8 bits. What the first way would get wrong, a number of 16 bits or a name in place of a number, is on none of them.
+- The letters are there exactly once on every machine, and what follows are numbers of 8 bits or the constant 0. What the first way would get wrong, a number of 16 bits or a name in place of a number, is on none of them.
 
 | for PM1a, PM1b | machines |
 |---|---|
@@ -89,18 +89,19 @@ The library goes through the DSDT and the SSDTs of a machine and lists every nam
 | marked as changed by code, another value | 643 |
 | below an `If`, in both lists, the same | 91,456 |
 | below an `If`, not in the list of `acpiexec` | 379,272 |
+| below an `If`, in both lists, another value or kind | 16 |
 | value has to be run | 1,351 |
 | another value, not marked | 96 |
 | only in the list of `acpiexec` | 136 |
 | listed there with nothing behind them, all on AFB9F54446BF | 48 |
 | only in the list of the library | 836 |
 
-- The 739 other values, marked or not, have four causes. For 677 code outside of methods stores something while the tables are loaded: without these stores all 677 are the same. 45, all on 8F8267FBEFAB, are fields that are declared twice: `acpiexec` takes the last one, by a [switch](https://github.com/acpica/acpica/blob/R2025_04_04/source/components/dispatcher/dsfield.c#L799-L801) that is only set when `acpiexec` is built, the library takes the first. For 14 the declaration below the `If` counts. 3 are fields that go over the end of their buffer.
-- 48 stores are in a method that is called while loading. The library cannot see these and does not mark them.
+- The 739 other values, marked or not, have five causes. For 672 code stores something while the tables are loaded. 5 are a name that is declared again as a field: `acpiexec` shows an address in its own memory as the value. With every other use of these names taken out all 677 are the same. 45, all on 8F8267FBEFAB, are fields that are declared twice: `acpiexec` takes the last one, by a [switch](https://github.com/acpica/acpica/blob/R2025_04_04/source/components/dispatcher/dsfield.c#L799-L801) that is only set when `acpiexec` is built, the library takes the first. For 14 the declaration below the `If` counts. 3 are fields that go over the end of their buffer.
+- 43 of the stores are in a method that is called while loading. The library cannot see these and does not mark them, nor the 5 names.
 - Of the 1,351 all but 27 are `\_REV` and `\_OS_`, which are in no table.
-- Of the 136, 130 are in another place in the other list, and so are 130 of the 836. In these 15 machines `acpiexec` had stopped at an error before. 702 more of the 836 are in 5 machines where it gave up a table, 4 where it did not take one.
+- Of the 136, 130 are in another place in the other list, and so are 130 of the 836. In these 15 machines `acpiexec` had stopped at an error before. 702 more of the 836 are in 5 machines where it gave up a table after a method had failed; the library goes on with the rest of such a table. 4 are where it did not take one.
 - The other 6 of the 136 are one name on 6 machines (418B3B8D51D7 and 5 more). It lies inside the length that a package states, behind its last element. The library steps over it.
-- 3,128 of these names are fields whose region is not there. They stay in the list, although nothing can be read from them: without them a use of one would find another name with the same letters further up. The library left them out at first. It showed only when code was run: it read another field, without any error.
+- 3,080 of these names are fields whose region is not there. They stay in the list, although nothing can be read from them: without them a use of one would find another name with the same letters further up. The library left them out at first. It showed only when code was run: it read another field, without any error.
 - 374 names are declared twice, 1,551 times something is named that is nowhere. One block is longer than the one around it (477A3C520BE9).
 - A list of names of a fixed size is no good idea for a real machine: the list of `acpiexec` has 344 to 32,640 of them, on half of the machines more than 3,382.
 
@@ -139,11 +140,12 @@ Neither side has a value for 486 more, and the reasons fit. Most of these are 43
 
 | Not the same | on machines | why |
 |---|---|---|
-| 129 `_STA`: the library stops | 12 | the register is behind a bus with a protocol of its own, SMBus and the like. Not built |
-| 336 names too much, 33 missing, 1 other value, 144 answers that only the library has | 8 | an error in a table, after which `acpiexec` puts names into a wrong place |
-| 6 answers | 3 | `acpiexec` says no to "Windows 2006" in `_OSI`, because of its own tests. With the same list on both sides they are the same |
+| 129 `_STA`: the library stops | 12 | 118 need a pin (GPIO), 11 a register behind a serial bus. Not built |
+| 303 names too much, 1 other value, 112 answers that only the library has | 4 | a method that a table calls fails, and `acpiexec` gives up the table |
+| 33 names too much, 33 missing, 32 answers that only the library has | 4 | an error in a table, after which `acpiexec` puts names into a wrong place |
+| 6 answers, 1 name | 3 | `acpiexec` says no to "Windows 2006" in `_OSI`, because of its own tests. With the same list on both sides they are the same |
 | 4 `_CRS`, and most answers after them | 4 | a `BreakPoint` in the code stops `acpiexec`. Without that byte they are the same |
-| 6 names | 6 | a field that is declared twice, as above |
+| 5 names | 5 | a name that is declared again as a field, as above |
 | 24 `_PRT` | 1 | they name a processor, which the comparison does not read |
 | 1 `_PRT` | 1 | larger than the room that `acpiexec` has for an answer |
 
@@ -152,7 +154,7 @@ Neither side has a value for 486 more, and the reasons fit. Most of these are 43
 - Tables written for it by hand found four mistakes of the library that the 662 machines had not shown, for example in numbers written as text that are too large.
 - `_REG` tells the code of a table which registers can be used. If it is told so for those of PCI too, something comes out differently on 34 of the 662: on 28 only values of names, on 6 the `_CRS` of an interrupt line. No `_STA` and no root of a PCI is another one.
 - A reference can lead to a local or a name of a call that is over. The library ends the call then. On none of the 662 does it happen.
-- Of the machines that have AML as source only, 93 could be compiled again. All start, and of 24,100 calls 24,049 give a value, 5 nothing, 40 need registers behind a protocol, 6 a name that is not there. This was not compared with `acpiexec`.
+- Of the machines that have AML as source only, 93 have a DSDT that could be compiled again, 66 of them only by telling `iasl` to go on after errors, and for 53 an SSDT is missing. So this shows whether the library gets through, not whether it is right. All start, and of 24,100 calls 24,049 give a value, 5 nothing, 40 need pins or registers behind a protocol, 6 a name that is not there. This was not compared with `acpiexec`.
 
 How much a kernel has to have ready, by a program that is compiled like one:
 
@@ -161,4 +163,4 @@ How much a kernel has to have ready, by a program that is compiled like one:
 | stack | 2,352 bytes | 5,040 | 26,864 |
 | room for values, tried in powers of 2, and 16 bytes for each name besides | 8 KiB | 256 KiB | 8,192 KiB |
 
-658 of the 662 get by with 1 MiB of room, the other 4 need 2 to 8 MiB.
+658 of the 662 get by with 1 MiB of room, and 16 bytes for each name besides, the other 4 need 2 to 8 MiB.
