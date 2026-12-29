@@ -7,4 +7,7 @@
 /* How long each way takes, many times over, in nanoseconds. Prints a line for each. */
 void measure(uint64_t rsdp);
 
+/* The same for running AML. */
+void measure_running(void);
+
 #endif

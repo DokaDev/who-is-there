@@ -118,7 +118,10 @@ void kernel_main(const struct boot_info *info) {
     if (order_has("reset"))
         reset();
     if (order_has("measure")) {
-        measure(info->rsdp_addr);
+        if (order_has("run"))
+            measure_running();
+        else
+            measure(info->rsdp_addr);
         leave(true);
     }
     const bool cpus = order_has("cpus"), pci = order_has("pci"), run = order_has("run");

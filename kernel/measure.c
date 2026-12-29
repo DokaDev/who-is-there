@@ -9,6 +9,7 @@
 #include "names.h"
 #include "pci.h"
 #include "print.h"
+#include "running.h"
 
 enum { MOST_SAMPLES = 1001 };
 
@@ -115,6 +116,50 @@ static void measure_calls(void) {
     print_samples("call", "-each", 101, others);
 }
 
+static bool off_by_letters(struct acpi_off *off) {
+    uint32_t count;
+    const struct acpi_table *aml = firmware_aml(&count);
+    return acpi_off_by_letters(aml, count, off);
+}
+
+static bool off_by_bytes(struct acpi_off *off) {
+    uint32_t count;
+    const struct acpi_table *aml = firmware_aml(&count);
+    return acpi_off_by_bytes(aml, count, off);
+}
+
+static bool off_by_names(struct acpi_off *off) { return acpi_off_by_names(names_get(), off); }
+
+static void measure_off(const char *way, bool (*find)(struct acpi_off *off)) {
+    for (uint32_t i = 0; i < MOST_SAMPLES; i++) {
+        struct acpi_off off;
+        const uint64_t begin = read_tsc();
+        const bool found = find(&off);
+        samples[i] = read_tsc() - begin;
+        if (!found)
+            panic("off%s: the value was not found", way);
+    }
+    print_samples("off", way, MOST_SAMPLES, 1);
+}
+
+void measure_running(void) {
+    enum { TIMES = 201 };
+    samples[0] = running_start();
+    if (!samples[0])
+        panic("AML cannot be run");
+    print_samples("run", "-start", 1, names_get()->count);
+    uint32_t devices = 0;
+    for (uint32_t i = 0; i < TIMES; i++) {
+        const uint64_t begin = read_tsc();
+        const uint32_t now = running_ask();
+        samples[i] = read_tsc() - begin;
+        check_same("run-ask", i ? devices : now, now);
+        devices = now;
+    }
+    print_samples("run", "-ask", TIMES, devices);
+    measure_off("-run", running_find_off);
+}
+
 void measure(uint64_t rsdp) {
     apic_init();
     for (uint32_t i = 0; i < MOST_SAMPLES; i++) {
@@ -129,6 +174,9 @@ void measure(uint64_t rsdp) {
         samples[i] = read_tsc() - begin;
     }
     print_samples("names", "", MOST_SAMPLES, names_get()->count);
+    measure_off("-letters", off_by_letters);
+    measure_off("-bytes", off_by_bytes);
+    measure_off("-names", off_by_names);
     for (uint32_t i = 0; i < MOST_SAMPLES; i++) {
         const uint64_t begin = read_tsc();
         (void)cpu_read_numbers();

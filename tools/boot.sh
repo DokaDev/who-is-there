@@ -7,7 +7,7 @@
 #     pci             only PCI
 #     run             only what is found by running AML: devices, CPUs, roots of PCI, the value for off
 #     x2              the first CPU calls the others with numbers of 32 bits, also if the firmware did not
-#     measure         times instead of finds, see tools/measure.py
+#     measure         times instead of finds, see tools/measure.py. With the word "run" as well those of running AML
 #     page-fault      ends in the report of a page fault
 #     run-over        the stack runs over its end: a double fault
 #     off             switches the machine off, with the value of _S5_ from the names in AML. With the word

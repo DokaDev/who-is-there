@@ -11,6 +11,11 @@
    for and how much stack and room it took. */
 void running_report(void);
 
+/* For the times: how many ticks aml_start took, which is called once only, and the number of devices, each
+   asked for the same as in running_report, but nothing is printed. 0 if nothing can be run. */
+uint64_t running_start(void);
+uint32_t running_ask(void);
+
 /* The value for "off" from \_S5_. */
 bool running_find_off(struct acpi_off *off);
 

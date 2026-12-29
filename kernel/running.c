@@ -170,6 +170,7 @@ static struct aml_machine machine = {.registers = {.read = read_register,
                                      .room = (uint8_t *)room,
                                      .room_size = ROOM};
 static bool started, usable;
+static uint64_t start_ticks;
 
 /* Only the first time. False if nothing can be run. */
 static bool start(void) {
@@ -184,9 +185,9 @@ static bool start(void) {
     paint();
     const uint64_t begin = read_tsc();
     const enum aml_end end = aml_start(&machine, tables, count);
-    const uint64_t us = clock_microseconds(read_tsc() - begin);
+    start_ticks = read_tsc() - begin;
     usable = end == AML_DONE;
-    print("run start names=%u us=%lu\n", machine.names->count, us);
+    print("run start names=%u us=%lu\n", machine.names->count, clock_microseconds(start_ticks));
     if (!usable)
         print("run-failed start table=%lx offset=%u: %s\n", machine.end_table, machine.end_offset,
               aml_end_text(end));
@@ -275,10 +276,12 @@ static bool read_entry(const struct aml_result *mat, struct acpi_cpu *cpu) {
     return acpi_read_madt(&table, &madt, &remarks) && madt.cpu_count == 1;
 }
 
-static void report_processor(uint32_t device, uint64_t status) {
+static void report_processor(uint32_t device, uint64_t status, bool say) {
     struct aml_result mat;
     struct acpi_cpu cpu;
     const bool known = status & PRESENT && run_below(device, "_MAT", &mat) && read_entry(&mat, &cpu);
+    if (!say)
+        return;
     print("processor path=");
     names_print_path(device);
     if (known)
@@ -287,14 +290,15 @@ static void report_processor(uint32_t device, uint64_t status) {
 }
 
 /* What is not there is not asked for its resources. Without _STA a device is there and works. Returns whether
-   what lies below it can be there: not if it neither is there nor works. Both as ACPICA has it (nsinit.c). */
-static bool report_device(uint32_t device) {
+   what lies below it can be there: not if it neither is there nor works. Both as ACPICA has it (nsinit.c).
+   Without `say` the same is asked and nothing is printed. */
+static bool report_device(uint32_t device, bool say) {
     const uint64_t status = run_number(device, "_STA", 15);
     const bool below = status & (PRESENT | FUNCTIONING);
     struct ids ids;
     read_ids(device, &ids);
     if (machine.names->list[device].kind == AML_PROCESSOR || has_id(&ids, "ACPI0007")) {
-        report_processor(device, status);
+        report_processor(device, status, say);
         return below;
     }
     const bool root = status & PRESENT && (has_id(&ids, "PNP0A03") || has_id(&ids, "PNP0A08"));
@@ -305,6 +309,8 @@ static bool report_device(uint32_t device) {
         status & PRESENT && run_below(device, "_CRS", &resources) && resources.type == AML_BUFFER;
     if (root && has_resources)
         aml_find_buses(resources.bytes, resources.length, &first, &last);
+    if (!say)
+        return below;
 
     print("device path=");
     names_print_path(device);
@@ -333,14 +339,25 @@ static uint32_t next_name(uint32_t name, bool below) {
     return name == 0 ? AML_NONE : list[name].next;
 }
 
-void running_report(void) {
-    if (!start())
-        return;
+static uint32_t report_devices(bool say) {
+    uint32_t devices = 0;
     for (uint32_t i = machine.names->list[0].first; i != AML_NONE;) {
         const uint8_t kind = machine.names->list[i].kind;
         const bool device = kind == AML_DEVICE || kind == AML_PROCESSOR;
-        i = next_name(i, !device || report_device(i));
+        devices += device;
+        i = next_name(i, !device || report_device(i, say));
     }
+    return devices;
+}
+
+uint64_t running_start(void) { return start() ? start_ticks : 0; }
+
+uint32_t running_ask(void) { return start() ? report_devices(false) : 0; }
+
+void running_report(void) {
+    if (!start())
+        return;
+    report_devices(true);
     static const char *const names[] = {"memory", "ports", "pci"};
     for (uint32_t i = 0; i < asked_count; i++)
         print("asked space=%s address=%lx bits=%u reads=%u writes=%u\n", names[asked[i].space],
