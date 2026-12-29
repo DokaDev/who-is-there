@@ -91,9 +91,11 @@ Reset through the register and the value that the FADT names: works, with KVM an
 
 Off, with the registers of the FADT and the value of `_S5_`, looked for by its name in the bytes: works on both kinds of machine, with KVM and TCG. The value is 0 on all of them. With 7 in its place the machine stays on, and so it does with a wrong value for the reset.
 
-The value was looked for in the tables of 662 real machines, too ([real-tables.md](docs/real-tables.md)). To look for the name in all tables gives the value that the reference implementation evaluates on all of them. Only in the DSDT, it is missing on 3. Seven different pairs of values occur, so a kernel cannot carry a fixed one.
+The value was looked for in the tables of 662 real machines, too ([real-tables.md](docs/real-tables.md)). To look for the name in all tables gives the value that the reference implementation evaluates on all of them. Only in the DSDT, it is missing on 3. Seven different pairs of values occur, so a kernel cannot carry a fixed one. To read the names, or to run the AML first, finds all 662, too.
 
-Mistakes put into the kernel on purpose ([mistakes.md](docs/mistakes.md)): of 120 the comparison with QEMU notices 97, the other 23 change nothing that could be seen there.
+If the AML cannot be run, the kernel here has no value in that way and stays on. That is on purpose, so that each way shows by itself what it finds. A kernel for daily use would go on with the names or the bytes then.
+
+Mistakes put into the kernel on purpose ([mistakes.md](docs/mistakes.md)): of 120 the comparison with QEMU notices 97, the other 23 change nothing that could be seen there. Of 228 in the library its tests notice 227, and the last one changes nothing.
 
 Broken tables, 225,256 cases, every one compared with what was read before the change ([broken-tables.md](docs/broken-tables.md)):
 
@@ -101,7 +103,7 @@ Broken tables, 225,256 cases, every one compared with what was read before the c
 - With the checksum left wrong, other values without a remark came out in 16 of 112,680 cases, all of them changes of several bytes whose sum is right by chance.
 - With the checksum made right again it is 17,412 of 107,847. Mostly numbers and addresses that are as good as any other: the table alone cannot show that they are wrong.
 - An entry that is missing is never noticed.
-- AML with one byte changed, 1.9 million cases: every one comes to an end, 2,397 of them without anything that can be run, and 294 give another value for off.
+- AML with one byte changed, 1.9 million cases: every one comes to an end, 2,397 of them without anything that can be run, and 294 give another value for off. None touches memory outside of a table or of the room for values.
 
 Tables of 785 real machines ([real-tables.md](docs/real-tables.md)):
 
@@ -123,6 +125,7 @@ tools/boot.sh tcg          # the same without KVM
 make fuzz                  # random input for the library, two minutes
 make compare               # the machines, compared with what QEMU says, some minutes
 make mistakes              # mistakes put into the kernel one at a time, without KVM, about 25 minutes
+make library-mistakes      # the same for the library and its tests, about 20 minutes
 make times                 # how long each way takes, about four minutes
 make sizes                 # how much code each way needs
 ```
