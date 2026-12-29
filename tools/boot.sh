@@ -26,4 +26,5 @@ accel=${1:-kvm} order=${2:-}
 [ "$#" -lt 1 ] || shift
 [ "${BUILD:-yes}" = no ] || "$root/tools/build.sh"
 cd "$root/first-light"
-exec ./dev python3 build/who-is-there/machine.py "$accel" "$order" "${BOOT_LIMIT:-0}" "$@"
+# machine.py ends QEMU when its limit is over. The one here is for the case that it does not.
+exec ./dev timeout -k 5 "$((${BOOT_LIMIT:-0} + 300))" python3 build/who-is-there/machine.py "$accel" "$order" "${BOOT_LIMIT:-0}" "$@"

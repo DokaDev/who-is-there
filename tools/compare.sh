@@ -17,6 +17,6 @@ printf '%-16s%-5s%-18s%4s%6s%8s%9s\n' machine "" way there found missing "too mu
 failed=""
 for name in "$@"; do
     # shellcheck disable=SC2086
-    ${BOOT_LOCK:+flock -w 600 "$BOOT_LOCK"} ./dev python3 "$compare" "$accel" "$name" || failed="$failed $name"
+    ${BOOT_LOCK:+flock -w 600 "$BOOT_LOCK"} ./dev timeout -k 5 300 python3 "$compare" "$accel" "$name" || failed="$failed $name"
 done
 [ -z "$failed" ] || { echo "compare.sh: not as expected:$failed" >&2; exit 1; }
