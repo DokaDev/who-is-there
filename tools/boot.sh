@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Build the kernel, start it once in QEMU and print what it says:
+#   tools/boot.sh [kvm|tcg] [ORDER] [QEMU OPTIONS]
+# ORDER is one word or more with commas between them, "" for none:
+#     page-fault      ends in the report of a page fault
+#     run-over        the stack runs over its end: a double fault
+# The options give the machine another shape, as in
+#   tools/boot.sh kvm "" -smp 4,sockets=2,cores=2,maxcpus=8 -device pcie-root-port,id=a,chassis=1
+# Runs on the host. The exit status is 0 only if the kernel reported success. BOOT_LIMIT changes the limit in
+# time, in seconds. BUILD=no starts what was built before.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+accel=${1:-kvm} order=${2:-}
+[ "$#" -lt 2 ] || shift
+[ "$#" -lt 1 ] || shift
+[ "${BUILD:-yes}" = no ] || "$root/tools/build.sh"
+cd "$root/first-light"
+exec ./dev python3 build/who-is-there/machine.py "$accel" "$order" "${BOOT_LIMIT:-0}" "$@"

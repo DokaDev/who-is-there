@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "boot_info.h"
+#include "clock.h"
+#include "cpu.h"
+#include "exceptions.h"
+#include "order.h"
+#include "physical.h"
+#include "print.h"
+#include "serial.h"
+
+[[noreturn]] void kernel_main(const struct boot_info *info);
+
+static void print_vendor(void) {
+    struct cpuid leaf = cpuid(0, 0);
+    char vendor[12];
+    for (int i = 0; i < 4; i++) {
+        vendor[i] = (char)(leaf.b >> 8 * i);
+        vendor[4 + i] = (char)(leaf.d >> 8 * i);
+        vendor[8 + i] = (char)(leaf.c >> 8 * i);
+    }
+    print("start cpu vendor=%.*s leaves=%x\n", 12, vendor, leaf.a);
+}
+
+static void print_rsdp(uint64_t address) {
+    uint32_t kind;
+    bool known = physical_kind(address, &kind);
+    print("start rsdp address=%lx kind=%s\n", address, known ? physical_kind_name(kind) : "none");
+}
+
+/* Reads memory of the stack on every level, so that the compiler cannot turn it into a loop. */
+[[gnu::noinline]] static unsigned run_over(const volatile bool *stop, unsigned depth) {
+    volatile unsigned here[64];
+    here[depth % 64] = depth;
+    return *stop ? 0 : run_over(stop, depth + 1) + here[depth % 64];
+}
+
+void kernel_main(const struct boot_info *info) {
+    serial_init();
+    exceptions_init();
+    print("\nstart kernel\n");
+    boot_info_check(info);
+    physical_init(info);
+    order_read();
+    clock_init();
+    print("start order=%s ticks_per_ms=%lu\n", order_text(), clock_ticks_per_ms());
+    print_rsdp(info->rsdp_addr);
+    print_vendor();
+
+    if (order_has("page-fault"))
+        *(volatile int *)0xffffc00000000000 = 1;
+    if (order_has("run-over")) {
+        volatile bool never = false;
+        run_over(&never, 0);
+    }
+
+    print("end\n");
+    leave(true);
+}
