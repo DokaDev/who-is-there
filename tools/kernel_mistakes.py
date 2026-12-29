@@ -198,7 +198,7 @@ MISTAKES = [
     Mistake(POWER, "off: without the bit that begins it", "write16(a, value_a | SLEEP);", "write16(a, value_a);",
             on=("off-names",)),
     Mistake(POWER, "off: in one write only", "    write16(a, value_a);\n    if", "    if", on=("off-names",),
-            no_effect="ACPI asks for one"),
+            no_effect="QEMU takes the value and the bit in one write, too"),
     Mistake(POWER, "reset: 0 written", "write8(&fadt->reset, fadt->reset_value);", "write8(&fadt->reset, 0);",
             on=("reset",)),
     Mistake(POWER, "reset: register below 1 MiB not refused", "r->address < 0x100000", "false", on=("low-reset",)),

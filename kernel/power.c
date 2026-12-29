@@ -53,7 +53,8 @@ static void write8(const struct acpi_register *r, uint8_t value) {
         *(volatile uint8_t *)physical_map_device(r->address, 1) = value;
 }
 
-/* Until then the registers belong to the firmware. */
+/* As ACPICA does it (hwacpi.c): the value from the FADT is written to its port, and bit 0 of PM1 control says
+   when ACPI is on. It was on already in the starts that were looked at. */
 static bool turn_acpi_on(const struct acpi_fadt *fadt) {
     if (read16(&fadt->pm1a_control) & ACPI_ON)
         return true;
@@ -78,12 +79,13 @@ const char *power_off(const struct acpi_fadt *fadt, uint8_t type_a, uint8_t type
         return why_not(b);
     if (!turn_acpi_on(fadt))
         return "ACPI cannot be turned on";
-    /* A wake that is still noted would end the sleep at once. Writing 1 clears it. */
+    /* As ACPICA (hwsleep.c), which clears the wake status first, by writing 1. */
     if (!why_not(&fadt->pm1a_event))
         write16(&fadt->pm1a_event, WAKE);
     if (!why_not(&fadt->pm1b_event))
         write16(&fadt->pm1b_event, WAKE);
-    /* First the kind of sleep, then the same with the bit that begins it. */
+    /* First the kind of sleep, then the same with the bit that begins it. ACPICA has two writes because of
+       hardware that needs them; QEMU takes both in one, too. */
     const uint16_t value_a = (uint16_t)((read16(a) & ~(SLEEP_TYPE | SLEEP)) | (type_a & 7) << 10);
     const uint16_t value_b =
         (uint16_t)((b->address ? read16(b) & ~(SLEEP_TYPE | SLEEP) : 0) | (type_b & 7) << 10);

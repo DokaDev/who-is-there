@@ -84,7 +84,7 @@ void others_main(uint32_t ticket) {
 }
 
 bool cpus_prepare(void) {
-    /* The number of the page goes into the message, and from A0h on they are reserved. */
+    /* The number of the page goes into the message. A0h to BFh are reserved: MP specification 1.4, B.4.2. */
     low = physical_take_low(LOW_PAGES * PAGE, 0xa0000);
     if (!low)
         return false;
