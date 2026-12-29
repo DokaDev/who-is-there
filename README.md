@@ -2,8 +2,6 @@
 
 Research notes: how a kernel finds out which CPUs and devices a machine has, and what happens if the tables of the firmware are wrong, x86_64.
 
-Started 2026-12-29, not finished.
-
 ## Questions
 
 - Which CPUs are there? The firmware lists them in a table, a CPU can say what it knows about itself and its neighbours, and all of them can be called to see who answers. Do the three agree? What about CPUs that are listed but switched off?
