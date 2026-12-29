@@ -6,6 +6,7 @@
 #include "cpu.h"
 #include "cpus.h"
 #include "firmware.h"
+#include "names.h"
 #include "pci.h"
 #include "print.h"
 
@@ -51,6 +52,7 @@ static void measure_search(const struct pci_access *access, enum pci_search sear
 
 static void measure_pci(const struct pci_access *access) {
     measure_search(access, PCI_BRIDGES, "-bridges", 201);
+    measure_search(access, PCI_ROOTS, "-roots", 201);
     measure_search(access, PCI_BY_THE_RULE, "-rule", 21);
     measure_search(access, PCI_EVERY_PLACE, "-every", 5);
 
@@ -104,6 +106,12 @@ void measure(uint64_t rsdp) {
         samples[i] = read_tsc() - begin;
     }
     print_samples("tables", "", MOST_SAMPLES, firmware_madt() ? firmware_madt()->cpu_count : 0);
+    for (uint32_t i = 0; i < MOST_SAMPLES; i++) {
+        const uint64_t begin = read_tsc();
+        names_read();
+        samples[i] = read_tsc() - begin;
+    }
+    print_samples("names", "", MOST_SAMPLES, names_get()->count);
     for (uint32_t i = 0; i < MOST_SAMPLES; i++) {
         const uint64_t begin = read_tsc();
         (void)cpu_read_numbers();

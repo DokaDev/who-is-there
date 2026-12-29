@@ -6,6 +6,7 @@
 #include "exceptions.h"
 #include "firmware.h"
 #include "measure.h"
+#include "names.h"
 #include "order.h"
 #include "physical.h"
 #include "power.h"
@@ -44,7 +45,9 @@ static void print_rsdp(uint64_t address) {
     uint32_t count;
     const struct acpi_table *aml = firmware_aml(&count);
     struct acpi_off off;
-    if (!(order_has("letters") ? acpi_off_by_letters : acpi_off_by_bytes)(aml, count, &off))
+    if (!(order_has("letters") ? acpi_off_by_letters(aml, count, &off)
+          : order_has("bytes") ? acpi_off_by_bytes(aml, count, &off)
+                               : acpi_off_by_names(names_get(), &off)))
         panic("off: the value was not found");
     print("off\n");
     panic("off: %s", power_off(firmware_fadt(), off.pm1a, off.pm1b));
@@ -78,8 +81,11 @@ void kernel_main(const struct boot_info *info) {
     }
 
     firmware_read(info->rsdp_addr);
+    names_read();
     firmware_print();
     firmware_map_pci();
+    names_add_roots();
+    names_print_devices();
     report_off();
     if (order_has("off"))
         switch_off();

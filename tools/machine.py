@@ -34,10 +34,10 @@ class Failure(Exception):
 class Machine:
     """Use as a context manager. QEMU never outlives the block."""
 
-    def __init__(self, accel, order="", options=(), limit=0, echo=False, image="boot.img"):
+    def __init__(self, accel, order="", options=(), limit=0, echo=False):
         self.cpu, usual = ACCEL[accel]
         self.accel, self.order, self.options, self.echo = accel, order, list(options), echo
-        self.limit, self.image = limit or usual, HERE / image
+        self.limit = limit or usual
         self.lines = []    # what the kernel has printed
         self.answers = []  # one dictionary for each "ask"
         self.events = []
@@ -79,7 +79,7 @@ class Machine:
             "-nodefaults", "-display", "none", "-no-reboot",
             "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={OVMF}/OVMF_CODE_4M.fd",
             "-drive", f"if=pflash,format=raw,unit=1,file={folder}/vars.fd",
-            "-drive", f"format=raw,snapshot=on,file={self.image}",
+            "-drive", f"format=raw,snapshot=on,file={HERE}/boot.img",
             "-chardev", f"socket,id=com1,path={folder}/serial", "-serial", "chardev:com1",
             "-qmp", f"unix:{folder}/qmp", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", *self.options]
         if self.order:  # QEMU takes no empty text
@@ -146,7 +146,10 @@ class Machine:
         cpus = self.ask("query-cpus-fast")
         for cpu in cpus:
             cpu["apic-id"] = self.ask("qom-get", path=cpu["qom-path"], property="apic-id")
-        return {"cpus": cpus, "places": self.ask("query-hotpluggable-cpus"), "pci": self.ask("query-pci")}
+        # There is no question in QMP itself for the devices that are not on PCI.
+        tree = self.ask("human-monitor-command", **{"command-line": "info qtree"})
+        return {"cpus": cpus, "places": self.ask("query-hotpluggable-cpus"), "pci": self.ask("query-pci"),
+                "devices": re.findall(r"^ *dev: ([^,]+),", tree, re.M)}
 
     def _line(self, raw):
         text = ESCAPES.sub("", raw.decode("ascii", "replace")).replace("\r", "")

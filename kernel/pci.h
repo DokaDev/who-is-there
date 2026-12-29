@@ -34,6 +34,7 @@ enum pci_search {
     PCI_BY_THE_RULE, /* all buses, the functions 1 to 7 only if function 0 is there and says that there are
                         more */
     PCI_BRIDGES,     /* the same, but only bus 0 and what is behind the bridges found */
+    PCI_ROOTS,       /* the same, but from the bus of each root that pci_add_root was called for */
 };
 
 struct pci_function {
@@ -51,6 +52,9 @@ struct pci_found {
     uint32_t count; /* goes on when the room is full */
     uint32_t asked; /* places */
 };
+
+/* The first bus of a root, as AML names it. */
+void pci_add_root(uint8_t bus);
 
 void pci_search(const struct pci_access *access, enum pci_search search, struct pci_found *found);
 

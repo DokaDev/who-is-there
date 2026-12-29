@@ -131,15 +131,22 @@ static void search_bus(const struct pci_access *access, enum pci_search search, 
         }
 }
 
+static bool roots[256];
+
+void pci_add_root(uint8_t bus) { roots[bus] = true; }
+
 void pci_search(const struct pci_access *access, enum pci_search search, struct pci_found *found) {
     found->count = found->asked = 0;
     bool done[256] = {}, wanted[256] = {};
-    wanted[0] = true;
+    wanted[0] = search != PCI_ROOTS;
+    for (unsigned bus = 0; search == PCI_ROOTS && bus < 256; bus++)
+        wanted[bus] = roots[bus];
+    const bool along_bridges = search == PCI_BRIDGES || search == PCI_ROOTS;
     /* A bus is looked at once, however many bridges say that it is behind them, so there is an end. */
     for (bool again = true; again;) {
         again = false;
         for (unsigned bus = 0; bus < 256; bus++) {
-            if (done[bus] || (search == PCI_BRIDGES && !wanted[bus]))
+            if (done[bus] || (along_bridges && !wanted[bus]))
                 continue;
             done[bus] = again = true;
             search_bus(access, search, (uint8_t)bus, found, wanted);

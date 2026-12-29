@@ -18,6 +18,9 @@ void firmware_map_pci(void);
 /* Prints what the library has remarked since the last time. */
 void firmware_print_remarks(void);
 
+/* For whoever goes on reading. */
+struct acpi_remarks *firmware_remarks(void);
+
 /* Null if the machine has no table of the kind, or none that can be used. */
 const struct acpi_madt *firmware_madt(void);
 const struct acpi_fadt *firmware_fadt(void);

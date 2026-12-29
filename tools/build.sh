@@ -15,5 +15,6 @@ out=$loader/build/who-is-there
 mkdir -p "$out"
 cp "$root/build/kernel/kernel.elf" "$root/tools/machine.py" "$root/tools/compare.py" "$out/"
 cd "$loader"
-./dev sh -c 'zig build loader &&
-    tools/mkimage.sh build/who-is-there/boot.img zig-out/bin/BOOTX64.efi build/who-is-there/kernel.elf'
+# Put in place whole: a machine may be starting from the one before.
+./dev sh -c 'zig build loader && cd build/who-is-there &&
+    ../../tools/mkimage.sh new.img ../../zig-out/bin/BOOTX64.efi kernel.elf && mv new.img boot.img'

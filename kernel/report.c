@@ -7,6 +7,7 @@
 #include "cpu.h"
 #include "cpus.h"
 #include "firmware.h"
+#include "names.h"
 #include "order.h"
 #include "pci.h"
 #include "print.h"
@@ -191,6 +192,7 @@ static void report_bases(const struct pci_access *access, uint32_t count) {
 static void report_access(const struct pci_access *access) {
     report_search(access, PCI_EVERY_PLACE, "every");
     report_search(access, PCI_BRIDGES, "bridges");
+    report_search(access, PCI_ROOTS, "roots");
     report_search(access, PCI_BY_THE_RULE, "rule");
     /* The devices behind another root are only in the list of a search over all buses. */
     struct pci_found found = {.list = functions, .room = sizeof functions / sizeof *functions};
@@ -220,4 +222,9 @@ void report_off(void) {
               off.pm1b);
     else
         print("off way=bytes not found\n");
+    if (acpi_off_by_names(names_get(), &off))
+        print("off way=names table=%lx offset=%u pm1a=%u pm1b=%u\n", off.table, off.offset, off.pm1a,
+              off.pm1b);
+    else
+        print("off way=names not found\n");
 }

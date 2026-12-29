@@ -54,6 +54,8 @@ void firmware_print_remarks(void) {
         print("remark %u more, no room\n", remarks.count - remarks.room);
 }
 
+struct acpi_remarks *firmware_remarks(void) { return &remarks; }
+
 /* What is missing in a list would look like a CPU or a device that is not there. */
 static void check_room(const char *what, uint32_t count, uint32_t room) {
     if (count > room)

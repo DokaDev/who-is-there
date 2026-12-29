@@ -19,8 +19,18 @@ from machine import ACCEL, HERE, SUCCESS, Failure, Machine
 # out a part that takes long and says nothing new.
 Shape = collections.namedtuple("Shape", "options cpus functions different order", defaults=[{}, ""])
 
+SEARCHES = "every", "bridges", "roots", "rule"
 BRIDGES = "ports-bridges", "memory-bridges"
-BY_THE_RULE = *BRIDGES, "ports-rule", "memory-rule"
+BY_THE_RULE = *BRIDGES, "ports-roots", "memory-roots", "ports-rule", "memory-rule"
+
+# How QEMU calls a device that is not on PCI, and how it is called in AML.
+NAMES = {"isa-serial": "PNP0501", "isa-parallel": "PNP0400", "mc146818rtc": "PNP0B00", "ps2-kbd": "PNP0303",
+         "ps2-mouse": "PNP0F13", "hpet": "PNP0103", "fw_cfg_io": "QEMU0002", "q35-pcihost": "PNP0A08",
+         "i440FX-pcihost": "PNP0A03", "pxb-host": "root", "pxb-pcie-host": "root"}
+# These have no name of their own in AML. i8042 is the controller that keyboard and mouse are behind, and the
+# interrupt controllers follow from the MADT.
+NAMELESS = {"ioapic", "isa-i8259", "isa-pit", "isa-pcspk", "i8257", "i8042", "port92", "vmport", "vmmouse",
+            "isa-debug-exit", "cfi.pflash01", "kvmvapic"}
 
 # q35 has 4 functions of its own: host bridge, LPC bridge, SATA, SMBus.
 MACHINES = {
@@ -71,9 +81,12 @@ MACHINES = {
                  "-device virtio-rng-pci,bus=pcie.0,addr=5.6 -device pxb-pcie,id=e,bus_nr=128,bus=pcie.0 "
                  "-device pcie-root-port,id=f,bus=e,chassis=4 -device virtio-net-pci,bus=f", 4, 16,
                  {"table-all": (0, 2), **{way: (2, 0) for way in BRIDGES}}),
+    # A second serial port and no HPET: neither is on PCI.
+    "serial": Shape("-machine q35,hpet=off -serial null", 1, 4),
     "reset": Shape("", 1, 4, {}, "reset"),
     "off-letters": Shape("", 1, 4, {}, "off,letters"),
-    "off-bytes": Shape("", 1, 4, {}, "off"),
+    "off-bytes": Shape("", 1, 4, {}, "off,bytes"),
+    "off-names": Shape("", 1, 4, {}, "off"),
     "old-off": Shape("-machine pc", 1, 4, {}, "off"),
     # An older machine, without registers of PCI in memory. Host bridge, ISA bridge, IDE, power.
     "old": Shape("-machine pc -smp 2", 2, 4),
@@ -114,8 +127,9 @@ def truth_of_bases(answer):
 
 
 class Comparison:
-    def __init__(self, name, accel, image, limit):
-        self.image, self.limit = image, limit
+    def __init__(self, name, accel, limit):
+        self.limit = limit
+        self.accesses = ["ports"] if "-machine pc" in MACHINES[name].options else ["ports", "memory"]
         self.name, self.accel, self.shape, self.failed = name, accel, MACHINES[name], False
 
     def line(self, way, there, found, note=""):
@@ -133,6 +147,11 @@ class Comparison:
     def wrong(self, text):
         self.failed = True
         print(f"{self.name:16}{self.accel:5}UNEXPECTED {text}", flush=True)
+
+    def check_ways(self, tried, expected):
+        """A way that was left out finds nothing wrong."""
+        if set(tried) != set(expected):
+            self.wrong(f"tried {sorted(tried)} instead of {sorted(expected)}")
 
     def compare_cpus(self, lines, answer):
         there = {cpu["apic-id"] for cpu in answer["cpus"]}
@@ -182,8 +201,23 @@ class Comparison:
             elif line.startswith("function way="):
                 f = fields(line)
                 found[f["way"]].append((f["at"].removeprefix("0000:"), f["id"], f["class"][:4]))
+        self.check_ways(time, [f"{access}-{search}" for access in self.accesses for search in SEARCHES])
         for way, said in time.items():
             self.line(way, there, found[way], f"{said['us']} us, {said['asked']} places")
+
+    def compare_names(self, lines, answer):
+        """Devices that are not on PCI, by the names in AML. The old name of a root counts as the new one."""
+        roots = {"PNP0A03": "root", "PNP0A08": "root"}
+        there = collections.Counter(NAMES[device] for device in answer["devices"] if device in NAMES)
+        named = collections.Counter(fields(line)["hid"] for line in lines if line.startswith("named path="))
+        both = [collections.Counter() for _ in range(2)]
+        for counter, result in (there, both[0]), (named, both[1]):
+            for name, count in counter.items():
+                if name in NAMES.values() or name in roots:
+                    result[roots.get(name, name)] += count
+        numbered = [[(name, i) for name, count in counter.items() for i in range(count)] for counter in both]
+        nameless = sorted({device for device in answer["devices"] if device in NAMELESS})
+        self.line("names", set(numbered[0]), numbered[1], f"not named: {', '.join(nameless)}")
 
     def compare_bases(self, lines, answer):
         there = truth_of_bases(answer)
@@ -196,13 +230,14 @@ class Comparison:
                 if key in there and there[key][2] == -1:
                     address = -1
                 ways[b["way"]].append((key, (b["kind"], int(b["size"], 16), address)))
+        self.check_ways(ways, self.accesses)
         for way, found in ways.items():
             self.line(f"{way}-bases", set(there.items()), found)
 
     def run(self):
         cpu = f"{ACCEL[self.accel][0]}-x86_64-cpu"
         options = self.shape.options.replace("CPU,", f"{cpu},").split()
-        with Machine(self.accel, self.shape.order, options, self.limit, image=self.image) as machine:
+        with Machine(self.accel, self.shape.order, options, self.limit) as machine:
             try:
                 machine.run()
             finally:
@@ -222,6 +257,7 @@ class Comparison:
         if "cpus" not in self.shape.order:
             self.compare_functions(lines, before["pci"])
             self.compare_bases(lines, before["pci"])
+        self.compare_names(lines, before)
         if before["pci"] != after["pci"]:
             self.wrong("PCI is not as it was before the kernel looked")
         for line in lines:
@@ -237,10 +273,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("accel", choices=ACCEL)
     parser.add_argument("machine", choices=MACHINES)
-    parser.add_argument("--image", default="boot.img", help="beside this file")
     parser.add_argument("--limit", type=int, default=0, help="in seconds")
     arguments = parser.parse_args()
-    comparison = Comparison(arguments.machine, arguments.accel, arguments.image, arguments.limit)
+    comparison = Comparison(arguments.machine, arguments.accel, arguments.limit)
     try:
         comparison.run()
     except Failure as failure:
