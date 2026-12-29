@@ -102,7 +102,7 @@ make boot                  # the kernel in QEMU
 tools/boot.sh tcg          # the same without KVM
 make fuzz                  # random input for the library, two minutes
 make compare               # the machines, compared with what QEMU says, some minutes
-make mistakes              # mistakes put into the kernel one at a time, without KVM, over half an hour
+make mistakes              # mistakes put into the kernel one at a time, without KVM, about 20 minutes
 make times                 # how long each way takes, about two minutes
 make sizes                 # how much code each way needs
 ```
