@@ -18,13 +18,13 @@ A single mistake is put into a copy of the kernel, the machine is started, and t
 | running AML, and what is made of the answers | 17 | 15 | 2 |
 | all | 120 | 97 | 23 |
 
-- 53 of the 97 are noticed on the machine that has everything. 15 need another one, for example with a CPU that comes late or with a table that is wrong, and 29 one on which AML is run.
-- 11 of these 29 are noticed only by what QEMU does not have in its own tables: 10 by the table written by hand ([own.asl](../tools/own.asl)), 1 by too little room for values.
+- 53 of the 97 are noticed on the machine that has everything, 15 on another one, for example with a CPU that comes late or with a table that is wrong, and 29 on one that runs AML.
+- Of these 29, 10 are noticed on the machines with the table written by hand ([own.asl](../tools/own.asl)), and 1 on the one with too little room for values. Whether others would have noticed them was not tried.
 - 4 are noticed only because the machine did not come to an end in 40 s: this CPU called too, the number of the called CPU in the wrong byte, that number written after the command, and each CPU of the table called with this one among them.
 - One had been in the kernel for real for a while before this commit: the counts are cleared after INIT and not before. No machine noticed, and a CPU was lost now and then. Since then one CPU is called a hundred times in a row.
 - Another one showed a weak place beside it: with the value for off taken from the names, nothing had started AML, and the call of `_PTS` followed a null pointer. The call now starts AML by itself or says that it cannot be run.
 
-No effect, and no machine noticed:
+No effect, and not noticed on the machines that they ran on:
 
 | Mistake | Why nothing changes |
 |---|---|
