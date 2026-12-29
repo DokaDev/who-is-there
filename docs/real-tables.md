@@ -58,6 +58,7 @@ For the 662 machines whose AML is there as bytes. Right is what `acpiexec` evalu
 |---|---|---|---|
 | the first `_S5_` in the DSDT, the bytes behind it as they are | 659 | 0 | 3 |
 | every `_S5_` in all tables, only if numbers follow | 662 | 0 | 0 |
+| the name `\_S5_`, after all names have been read | 662 | 0 | 0 |
 
 - On the 3 machines where the first way finds nothing (2148E87727EE, 428B8D25DDA9, BCEEED753BA5) the name is in an SSDT.
 - The letters are there exactly once on every machine, and what follows are plain numbers of 8 bits. What the first way would get wrong, a number of 16 bits or a name in place of a number, is on none of them.
@@ -75,3 +76,37 @@ For the 662 machines whose AML is there as bytes. Right is what `acpiexec` evalu
 - A fixed value would be wrong on at least 207 of them, the 455 with 7 for PM1a being the largest group.
 - 0 is a value like the others. It cannot stand for "not found".
 - Only 2 of the 662 have a second register, PM1b, and these are the two with 0, 7 (80DC1538C4FA, AB6EADEE22B9). A kernel that writes only the first one writes 0 there.
+
+## Names in AML, read without running it
+
+The library goes through the DSDT and the SSDTs of a machine and lists every name that is declared outside of methods. What is below an `If` is listed and marked, as the condition is not evaluated. The same 662 machines, against the list of names that `acpiexec` has after it has loaded the tables. It does run what is outside of methods, but without the hardware of the machine.
+
+| | names |
+|---|---|
+| the same kind and value | 2,650,043 |
+| below an `If`, in both lists, the same | 91,456 |
+| below an `If`, not in the list of `acpiexec` | 379,272 |
+| value has to be run | 1,351 |
+| another value | 739 |
+| only in the list of `acpiexec` | 136 |
+| fields without their region, listed there with nothing behind them | 3,128 |
+| only in the list of the library | 836 |
+
+- Of the 1,351 all but 27 are `\_REV` and `\_OS_`, which are in no table.
+- Of the 136, 130 are in another place in the other list, and so are 130 of the 836. In these 15 machines `acpiexec` had stopped at an error before. 702 more of the 836 are in 5 machines where it gave up a table, 4 where it did not take one.
+- The other 6 of the 136 are one name on 6 machines (418B3B8D51D7 and 5 more). It lies inside the length that a package states, behind its last element. The library steps over it.
+- 374 names are declared twice, 1,551 times something is named that is nowhere. One block is longer than the one around it (477A3C520BE9).
+- A list of names of a fixed size is no good idea for a real machine: the list of `acpiexec` has 344 to 32,640 of them, on half of the machines more than 3,382.
+
+How far does reading go? 121,665 devices are not below an `If`:
+
+| | have it | in the table | has to be run |
+|---|---|---|---|
+| `_HID`, what the device is | 51,483 | 45,787 | 5,696 |
+| `_STA`, whether it is there | 41,355 | 8,405 | 32,950 |
+
+- Of the 51,483 devices that say what they are, 22,530 can be read in both, a device without `_STA` being there.
+- 960 devices are the beginning of a PCI (PNP0A03 or PNP0A08), all with an id that can be read. But for 912 of them the segment, the first bus or the resources have to be run.
+- What is in the table can still be changed by code that runs later. On A66DA0DE4D88 the first PCI root says 255 for its last bus, and 63 after its `_INI` has run.
+
+So the names say what may be there. Whether it is, and on most machines where a PCI begins, is known only after something has been run.

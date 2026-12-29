@@ -58,12 +58,12 @@ PCI, 4 to 16 functions:
 | from every root that AML names, along the bridges | 39 to 245 | 0.6 to 6.1 ms, 1.1 to 6.7 ms | a function without a function 0 |
 
 - A function without a function 0 is against the rules of PCI, QEMU allows it.
-- For the roots it is enough to read the names in AML, nothing is run: a device that calls itself PNP0A03 or PNP0A08, and its first bus.
+- For the roots it is enough here to read the names in AML, nothing is run: a device that calls itself PNP0A03 or PNP0A08, and its first bus. On real machines it is not: for 912 of 960 roots something has to be run ([real-tables.md](docs/real-tables.md)).
 - Ids, classes, addresses and sizes are the same as QEMU says, and the same through ports and through memory.
 
 The times are from single starts while other things ran, final ones follow.
 
-Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which is not run yet.
+Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which is not run yet. On 662 real machines reading is enough for 45,787 of the 51,483 devices that say what they are, and for 8,405 of the 41,355 that say whether they are there.
 
 Reset through the register and the value that the FADT names: works, with KVM and TCG. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 
