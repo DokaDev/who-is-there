@@ -23,7 +23,9 @@
 #     not-listed      the first CPU is not in the MADT
 #     late            each CPU that is called alone reports after the limit in time
 #     few-names       room for 100 names in AML
+#     few-values      with run: 80 KiB for the values of AML, 64 of them for the names
 #     no-smi          ACPI is off, and the FADT names no port to turn it on
+#     own             with run: the table tools/own.asl beside those of QEMU, on q35
 # The options give the machine another shape, as in
 #   tools/boot.sh kvm "" -smp 4,sockets=2,cores=2,maxcpus=8 -device pcie-root-port,id=a,chassis=1
 # Runs on the host. The exit status is 0 only if the kernel reported success, or if the machine was switched off

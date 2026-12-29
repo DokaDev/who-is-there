@@ -231,28 +231,38 @@ MISTAKES = [
     Mistake(RUNNING, "registers: 16 bits read from memory instead of 32", ": bits == 32 ? *(volatile uint32_t *)at",
             ": bits == 32 ? *(volatile uint16_t *)at", on=("run-all",)),
     Mistake(RUNNING, "registers: ordinary memory not refused", "|| !physical_can_be_device(page, 4096)", "",
-            on=("run-all",), no_effect="the only memory that is asked for is the HPET"),
-    Mistake(RUNNING, "registers: below 1 MiB not refused", "address < 0x100000 || ", "", on=("run-all",),
-            no_effect="the only memory that is asked for is the HPET"),
+            on=("run-own",)),
+    Mistake(RUNNING, "registers: below 1 MiB not refused", "address < 0x100000 || ", "", on=("run-own",)),
     Mistake(RUNNING, "registers: no waiting", "    clock_wait(microseconds);\n", "    (void)microseconds;\n",
-            on=("run-all", "run-old"), no_effect="no method that is run here waits"),
+            on=("off-own",)),
+    Mistake(RUNNING, "registers: the timer runs ten times too slow", "clock_microseconds(read_tsc()) * 10",
+            "clock_microseconds(read_tsc())", on=("off-own",)),
 
     # What is made of it.
     Mistake(RUNNING, "run: begun each time", "    if (started)\n        return usable;\n", "", on=("run-all",)),
+    Mistake(RUNNING, "run: a start that ended early is used", "usable = end == AML_DONE;", "usable = true;",
+            on=("run-few-values",)),
     Mistake(RUNNING, "run: a device without _STA is not there", '"_STA", 15)', '"_STA", 0)', on=("run-all",)),
     Mistake(RUNNING, "run: CPUs that are a Device left out", 'has_id(&ids, "ACPI0007")', "false",
             on=("run-all", "run-far-numbers")),
-    Mistake(RUNNING, "run: CPUs that are a Processor left out", " || machine.names->list[i].kind == AML_PROCESSOR", "",
+    Mistake(RUNNING, "run: CPUs that are a Processor left out", " || kind == AML_PROCESSOR", "",
             on=("run-all",)),
     Mistake(RUNNING, "run: _MAT one byte too far", "mat->bytes[i];", "mat->bytes[i + 1];", on=("run-all",)),
     Mistake(RUNNING, "run: _MAT with 8 bytes at most", "mat->length > sizeof bytes - HEAD", "mat->length > 8",
             on=("run-all", "run-far-numbers")),
     Mistake(RUNNING, "run: _HID left out", 'run_below(device, "_HID", &value)', "false", on=("run-all",)),
-    Mistake(RUNNING, "run: _CID left out", '!run_below(device, "_CID", &value)', "true", on=("run-all", "run-old"),
-            no_effect="_HID already says what is looked for here"),
+    Mistake(RUNNING, "run: _CID left out", '!run_below(device, "_CID", &value)', "true", on=("run-own",)),
+    Mistake(RUNNING, "run: only the first _CID of a list", "i < value.number; i++", "i < 1; i++", on=("run-own",)),
+    Mistake(RUNNING, "run: a device below one that is not there is asked", "status & (PRESENT | FUNCTIONING);", "true;",
+            on=("run-own",)),
+    Mistake(RUNNING, "run: a device below one with bit 3 only is not asked", "status & (PRESENT | FUNCTIONING);",
+            "status & PRESENT;", on=("run-own",)),
     Mistake(RUNNING, "run: _CRS of a root left out", "if (root && has_resources)", "if (false)", on=("run-all",)),
     Mistake(RUNNING, "run: _BBN of a root left out", '(uint8_t)run_number(device, "_BBN", 0)', "0",
             on=("run-all", "run-old-second-root"), no_effect="_CRS names the first bus, too"),
+    Mistake(MAIN, "run: _PTS left out", 'order_has("run") ? running_prepare_off() : nullptr', "nullptr",
+            on=("off-own",)),
+    Mistake(RUNNING, "run: _PTS with another state", "state = 5;", "state = 4;", on=("off-own",)),
     Mistake(MAIN, "run: off by the names instead", "running_find_off(&off)", "acpi_off_by_names(names_get(), &off)",
             on=("off-run",), no_effect="both ways find the same value"),
 ]
@@ -334,6 +344,7 @@ def main():
     THERE.mkdir(exist_ok=True)
     for name in "machine.py", "compare.py":
         shutil.copy(ROOT / "tools" / name, THERE)
+    shutil.copy(BELOW.parent / "kernel" / "own.aml", THERE)
     print("| number | file | mistake | result | what differed, or why nothing can |\n|---|---|---|---|---|", flush=True)
     results = collections.Counter()
     try:

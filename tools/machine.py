@@ -27,7 +27,7 @@ PANIC = 35, "guest-shutdown"
 ENDS = {"wrong": PANIC, "low-reset": PANIC, "reset": (0, "guest-reset"), "off": (0, "guest-shutdown")}
 # Orders with something wrong on purpose. Never with KVM.
 TCG_ONLY = {"triple-fault", "wrong", "low-reset", "no-madt", "no-enabled", "not-listed", "late", "few-names",
-            "no-smi"}
+            "no-smi", "own", "few-values"}
 
 ESCAPES = re.compile(r"\x1b\[[0-9;?=]*[A-Za-z]")  # the firmware moves the cursor and clears the screen
 
@@ -89,6 +89,8 @@ class Machine:
             "-drive", f"format=raw,snapshot=on,file={HERE}/boot.img",
             "-chardev", f"socket,id=com1,path={folder}/serial", "-serial", "chardev:com1",
             "-qmp", f"unix:{folder}/qmp", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", *self.options]
+        if "own" in self.order.split(","):
+            command += ["-acpitable", f"file={HERE}/own.aml"]
         if self.order:  # QEMU takes no empty text
             command += ["-fw_cfg", f"name=opt/who-is-there/order,string={self.order.replace(',', ',,')}"]
         self.deadline = time.monotonic() + self.limit

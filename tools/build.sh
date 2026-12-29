@@ -11,9 +11,10 @@ if [ ! -e "$loader/dev" ]; then
     exit 2
 fi
 "$root/dev" make -s -C kernel -j2
+"$root/dev" iasl -ve -p build/kernel/own tools/own.asl >/dev/null
 out=$loader/build/who-is-there
 mkdir -p "$out"
-cp "$root/build/kernel/kernel.elf" "$root/tools/machine.py" "$root/tools/compare.py" "$out/"
+cp "$root/build/kernel/kernel.elf" "$root/build/kernel/own.aml" "$root/tools/machine.py" "$root/tools/compare.py" "$out/"
 cd "$loader"
 # Put in place whole: a machine may be starting from the one before.
 ./dev sh -c 'zig build loader && cd build/who-is-there &&

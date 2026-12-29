@@ -10,6 +10,7 @@ What the kernel has printed stays in logs/ beside this file.
 """
 import argparse
 import collections
+import re
 import sys
 
 from machine import ACCEL, HERE, SUCCESS, TCG_ONLY, Failure, Machine
@@ -27,7 +28,7 @@ BY_THE_RULE = *BRIDGES, "ports-roots", "memory-roots", "ports-rule", "memory-rul
 # How QEMU calls a device that is not on PCI, and how it is called in AML.
 NAMES = {"isa-serial": "PNP0501", "isa-parallel": "PNP0400", "mc146818rtc": "PNP0B00", "ps2-kbd": "PNP0303",
          "ps2-mouse": "PNP0F13", "hpet": "PNP0103", "fw_cfg_io": "QEMU0002", "q35-pcihost": "PNP0A08",
-         "i440FX-pcihost": "PNP0A03", "pxb-host": "root", "pxb-pcie-host": "root"}
+         "i440FX-pcihost": "PNP0A03", "pxb-host": "root", "pxb-pcie-host": "root", "isa-fdc": "PNP0700"}
 # These have no name of their own in AML. i8042 is the controller that keyboard and mouse are behind, and the
 # interrupt controllers follow from the MADT.
 NAMELESS = {"ioapic", "isa-i8259", "isa-pit", "isa-pcspk", "i8257", "i8042", "port92", "vmport", "vmmouse",
@@ -130,6 +131,20 @@ MACHINES["run-few-names"] = MACHINES["few-names"]._replace(
     different={"names": (7, 0), "run-names": (8, 0), "run-cpus": (1, 0), "run-roots": (2, 0)}, order="few-names,run",
     says={"remark AML has more names than the 100 that there is room for": 1, "run-failed start table=": 1,
           "0 places in AML, 1 in QEMU": 1, "the ways to off differ": 1})
+
+# Room for all names, but not for the values: letters, bytes and names still find the value for off.
+MACHINES["run-few-values"] = Shape("", 1, 4, {"run-names": (7, 0), "run-cpus": (1, 0), "run-roots": (1, 0)},
+                                   "few-values,run", {"run-failed start table=": 1, "0 places in AML, 1 in QEMU": 1,
+                                                      "the ways to off differ": 1})
+
+# With the table tools/own.asl, for what the tables of QEMU do not have. Its root is not there for QEMU, and it has
+# buses that the root of QEMU has too. Two methods read memory that the kernel refuses.
+MACHINES["run-own"] = Shape("", 1, 4, {"run-roots": (0, 1)}, "own,run",
+                            {"run-failed path=\\_SB_.OWN5._CRS": 1, "run-failed path=\\_SB_.OWN6._CRS": 1,
+                             "two roots have the same buses": 1})
+MACHINES["off-own"] = Shape("", 1, 4, {}, "own,off,run")
+# What _STA says there. OWN3.BELO must not be asked.
+OWN = {"OWN0": 11, "OWN1": 0, "OWN2": 15, "OWN3": 0, "OWN4": 8, "OWN4.BELO": 15, "OWN5": 15, "OWN6": 15}
 
 
 def fields(line):
@@ -295,6 +310,26 @@ class Comparison:
         if len(buses) != len(set(buses)):
             self.wrong("two roots have the same buses")
 
+    def compare_own(self, lines):
+        found = {fields(line)["path"].removeprefix("\\_SB_."): int(fields(line)["status"]) for line in lines
+                 if line.startswith("device path=\\_SB_.OWN")}
+        if found != OWN:
+            self.wrong(f"own devices: {found}")
+        if not any(line.startswith("root way=run path=\\_SB_.OWN2 segment=0 buses=64-79") for line in lines):
+            self.wrong("own root: not with the buses 64 to 79")
+
+    def compare_own_off(self, lines):
+        """What _PTS writes to the serial port by itself: hexadecimal, times in ms by the PM timer. It may take
+        longer than it should, but not much."""
+        said = [re.fullmatch(r" own state=0005 line=005A slept=(....) timer=(....) stalled=(....)", line)
+                for line in lines if line.startswith(" own state=")]
+        times = [int(time, 16) for match in said if match for time in match.groups()]
+        print(f"{self.name:20}{self.accel:5}own: slept, timer, stalled: {times} ms, asked for: 200, 200, 50",
+              flush=True)
+        if len(times) != 3 or not (198 <= times[0] < 300 and abs(times[1] - times[0]) < 20
+                                   and 49 <= times[2] < 150):
+            self.wrong(f"own _PTS: {[line for line in lines if line.startswith(' own ')]}")
+
     def compare_off(self, lines):
         """Nobody outside knows the value, but the ways have to agree on it and on the place."""
         values = {line.split(maxsplit=2)[1]: line.split(maxsplit=2)[2] for line in lines
@@ -345,7 +380,8 @@ class Comparison:
         lines = machine.lines
         for line in lines:
             if line.startswith(("remark ", "madt-wrong", "cpu-", "bases-not-put-back", "cpus no memory", "apic ",
-                                "PANIC", "run-failed")) and not line.startswith("apic address=fee00000 x2="):
+                                "PANIC", "run-failed", " own wrong")) \
+                    and not line.startswith("apic address=fee00000 x2="):
                 self.wrong(line)
         self.compare(machine, lines)
         self.check_said()
@@ -354,6 +390,8 @@ class Comparison:
         if machine.expected_end() != SUCCESS:
             found = [line for line in lines if line.startswith("off way=")]
             self.line("end", {machine.expected_end()}, [machine.end()], "; ".join(found))
+            if "own" in self.shape.order.split(","):
+                self.compare_own_off(lines)
             return
         if machine.end() != SUCCESS or len(machine.answers) != 2:
             self.wrong(f"QEMU ended with {machine.end()} after {len(machine.answers)} questions")
@@ -363,6 +401,8 @@ class Comparison:
         if "run" in order:
             self.compare_run(lines, before)
             self.compare_off(lines)
+            if "own" in order:
+                self.compare_own(lines)
         else:
             self.compare_cpus(lines, before)
         if "run" not in order and "cpus" not in order:

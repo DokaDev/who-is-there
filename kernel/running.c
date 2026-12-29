@@ -5,12 +5,21 @@
 #include "cpu.h"
 #include "firmware.h"
 #include "names.h"
+#include "order.h"
 #include "pci.h"
 #include "physical.h"
 #include "print.h"
 #include "run.h"
 
-enum { MOST_PAGES = 64, MOST_ASKED = 64, MOST_IDS = 8, ROOM = 192 * 1024, PRESENT = 1 };
+enum {
+    MOST_PAGES = 64,
+    MOST_ASKED = 64,
+    MOST_IDS = 8,
+    ROOM = 192 * 1024,
+    FEW_VALUES = 80 * 1024,
+    PRESENT = 1,
+    FUNCTIONING = 8
+};
 
 /* What the code asks for, so that one can see what it does to the machine. */
 static struct {
@@ -170,6 +179,8 @@ static bool start(void) {
     uint32_t count;
     const struct acpi_table *tables = firmware_aml(&count);
     machine.names = names_for_running();
+    if (order_has("few-values"))
+        machine.room_size = FEW_VALUES;
     paint();
     const uint64_t begin = read_tsc();
     const enum aml_end end = aml_start(&machine, tables, count);
@@ -275,15 +286,16 @@ static void report_processor(uint32_t device, uint64_t status) {
     print(" status=%lu\n", status);
 }
 
-/* What is not there is not asked for its resources. Without _STA a device is there and works, as ACPICA has
-   it. */
-static void report_device(uint32_t device) {
+/* What is not there is not asked for its resources. Without _STA a device is there and works. Returns whether
+   what lies below it can be there: not if it neither is there nor works. Both as ACPICA has it (nsinit.c). */
+static bool report_device(uint32_t device) {
     const uint64_t status = run_number(device, "_STA", 15);
+    const bool below = status & (PRESENT | FUNCTIONING);
     struct ids ids;
     read_ids(device, &ids);
     if (machine.names->list[device].kind == AML_PROCESSOR || has_id(&ids, "ACPI0007")) {
         report_processor(device, status);
-        return;
+        return below;
     }
     const bool root = status & PRESENT && (has_id(&ids, "PNP0A03") || has_id(&ids, "PNP0A08"));
     const uint64_t segment = root ? run_number(device, "_SEG", 0) : 0;
@@ -300,6 +312,7 @@ static void report_device(uint32_t device) {
     for (uint32_t i = ids.own; i < ids.count; i++)
         print("%s%s", i == ids.own ? " cid=" : ",", ids.list[i]);
     print(" status=%lu", status);
+    /* The length only. What is in them is used, and compared with QEMU, for the buses of a root alone. */
     if (has_resources)
         print(" resources=%u", resources.length);
     print("\n");
@@ -308,14 +321,26 @@ static void report_device(uint32_t device) {
         names_print_path(device);
         print(" segment=%lu buses=%u-%u\n", segment, first, last);
     }
+    return below;
+}
+
+static uint32_t next_name(uint32_t name, bool below) {
+    const struct aml_name *list = machine.names->list;
+    if (below && list[name].first != AML_NONE)
+        return list[name].first;
+    while (name != 0 && list[name].next == AML_NONE)
+        name = list[name].parent;
+    return name == 0 ? AML_NONE : list[name].next;
 }
 
 void running_report(void) {
     if (!start())
         return;
-    for (uint32_t i = 0; i < machine.names->count; i++)
-        if (machine.names->list[i].kind == AML_DEVICE || machine.names->list[i].kind == AML_PROCESSOR)
-            report_device(i);
+    for (uint32_t i = machine.names->list[0].first; i != AML_NONE;) {
+        const uint8_t kind = machine.names->list[i].kind;
+        const bool device = kind == AML_DEVICE || kind == AML_PROCESSOR;
+        i = next_name(i, !device || report_device(i));
+    }
     static const char *const names[] = {"memory", "ports", "pci"};
     for (uint32_t i = 0; i < asked_count; i++)
         print("asked space=%s address=%lx bits=%u reads=%u writes=%u\n", names[asked[i].space],
@@ -329,6 +354,8 @@ void running_report(void) {
 bool running_find_off(struct acpi_off *off) { return start() && acpi_off_by_running(&machine, off); }
 
 const char *running_prepare_off(void) {
+    if (!start())
+        return "AML cannot be run";
     const uint32_t name = aml_find(machine.names, 0, "\\_PTS");
     print("off prepare=%s\n", name == AML_NONE ? "none" : "_PTS");
     if (name == AML_NONE)
