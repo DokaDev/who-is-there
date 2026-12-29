@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""How long each way takes, over several starts of the machine.
+
+Runs on the host: tools/measure.py [kvm|tcg] [STARTS] [QEMU OPTIONS]
+Without options a machine with 4 CPUs. In each start the kernel takes every way many times and prints the least,
+the median and the ninth of ten. Here the median of the medians, and the lowest and the highest of them: if these
+two are far apart, other things on the server had a part in it. BOOT_LOCK as in tools/compare.sh.
+"""
+import collections
+import fcntl
+import os
+import pathlib
+import statistics
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def readable(nanoseconds):
+    for unit, size in ("s", 1e9), ("ms", 1e6), ("us", 1e3):
+        if nanoseconds >= size:
+            return f"{nanoseconds / size:.3g} {unit}"
+    return f"{nanoseconds} ns"
+
+
+def start(accel, options):
+    with open(os.environ.get("BOOT_LOCK", os.devnull), "a") as lock:
+        if "BOOT_LOCK" in os.environ:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        done = subprocess.run([ROOT / "tools" / "boot.sh", accel, "measure", *options],
+                              env=os.environ | {"BUILD": "no"}, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if done.returncode:
+        sys.exit("\n".join(done.stdout.splitlines()[-5:]) + done.stderr)
+    for line in done.stdout.splitlines():
+        if line.startswith("measure "):
+            yield dict(word.split("=", 1) for word in line.split()[1:])
+
+
+def main():
+    words = sys.argv[1:]
+    accel = words.pop(0) if words else "kvm"
+    starts = int(words.pop(0)) if words else 5
+    subprocess.run([ROOT / "tools" / "build.sh"], check=True, stdin=subprocess.DEVNULL)
+    results = collections.defaultdict(list)
+    for _ in range(starts):
+        for result in start(accel, words or ["-smp", "4"]):
+            results[result["what"]].append(result)
+    print(f"{accel}, {starts} starts\n\n| way | found | times in a start | median | lowest and highest median |")
+    print("|---|---|---|---|---|")
+    for what, each in results.items():
+        medians = sorted(int(result["median"]) for result in each)
+        if len({(result["found"], result["times"]) for result in each}) != 1:
+            sys.exit(f"{what}: not the same in every start")
+        print(f"| {what} | {each[0]['found']} | {each[0]['times']} | {readable(statistics.median_low(medians))} "
+              f"| {readable(medians[0])} to {readable(medians[-1])} |")
+
+
+if __name__ == "__main__":
+    main()

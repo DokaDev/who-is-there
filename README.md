@@ -94,8 +94,10 @@ git submodule update --init
 make check                 # library and its tests, build of the kernel
 make boot                  # the kernel in QEMU
 tools/boot.sh tcg          # the same without KVM
-make fuzz                  # random input for the library, one minute
+make fuzz                  # random input for the library, two minutes
 make compare               # the machines, compared with what QEMU says, some minutes
+make times                 # how long each way takes, about two minutes
+make sizes                 # how much code each way needs
 ```
 
 GPL-2.0-or-later.

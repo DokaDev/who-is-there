@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-.PHONY: check test kernel boot compare fuzz clean
+.PHONY: check test kernel boot compare times sizes fuzz clean
 
 # Everything except the virtual machine.
 check: test kernel
@@ -9,7 +9,7 @@ test:
 	tests/fetch.sh
 	./dev tests/run.sh
 
-# Random input for the library, for one minute.
+# Random input for the library, one minute with tables and one with AML.
 fuzz:
 	tests/fetch.sh
 	./dev tests/fuzz.sh 60
@@ -25,6 +25,13 @@ boot:
 # Machines with different CPUs and devices: what the kernel finds and what QEMU says is there.
 compare:
 	tools/compare.sh kvm
+
+# How long each way takes, over 5 starts, and how much code it needs.
+times:
+	tools/measure.py kvm
+
+sizes:
+	./dev tools/sizes.sh
 
 clean:
 	rm -rf build first-light/build/who-is-there
