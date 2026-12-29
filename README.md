@@ -79,7 +79,7 @@ Tables of 785 real machines ([real-tables.md](docs/real-tables.md)):
 - 3,170 data tables, 31,463 lines of values: the same as `iasl` reads.
 - 408 machines have more entries for CPUs than CPUs that are enabled, 241 have gaps between the numbers. To count entries, or to take the numbers from 0 up, would be wrong there.
 - 27 of 19,270 checksums are wrong, none in a table on CPUs, PCI or switching off.
-- 3 machines say that their reset register, a port, is in memory. To follow the table would write into ordinary memory.
+- 3 machines say that their reset register, a port, is in memory. Two of the kernels above write into ordinary memory then, three write nothing.
 
 ## To repeat
 

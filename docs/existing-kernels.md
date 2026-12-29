@@ -99,6 +99,36 @@ None of those with PCI asks all 256 buses in the normal case.
 | SerenityOS | no | one write to PM1a, one to PM1b | without AML: ports of virtual machines |
 | seL4, xv6 | - | not found | - |
 
+### Restart
+
+The FADT can name a register for it. 3 of the 785 machines in [real-tables.md](real-tables.md) name the port CF9h there as an address in memory, with 0 for the width, and 2 of them set the flag that allows its use. In none of the files read is such an address corrected.
+
+| System | Uses the register | What it does with that one | After that |
+|---|---|---|---|
+| Linux | [from version 2 on, with the flag](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/acpi/reboot.c#L44-L71) | a register in memory is written in pieces until its width is reached; with width 0 [nothing is written](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/acpi/acpica/hwregs.c#L309-L358) | [15 ms](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/acpi/reboot.c#L73-L81), then [other ways](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/reboot.c#L605-L667): keyboard controller, the register once more, keyboard controller, EFI, BIOS, port CF9h if it is known to be safe, triple fault |
+| FreeBSD | [with the flag, address not 0](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/contrib/dev/acpica/components/hardware/hwxface.c#L187-L218) | [the same](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/contrib/dev/acpica/components/hardware/hwregs.c#L489-L535) (ACPICA) | [1 s, message](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/dev/acpica/acpi.c#L2773-L2781), then [keyboard controller, port CF9h, port 92h, triple fault](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/x86/x86/cpu_machdep.c#L499-L545) |
+| OpenBSD | [from version 2 on, with the flag, address not 0](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L2077-L2083) | [width 0 counts as one byte](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L2085-L2099), it is [written into memory](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L250-L293) | 100 ms, then [keyboard controller, port CF9h, a fault with an empty IDT](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/arch/amd64/amd64/machdep.c#L1913-L1951) |
+| Managarm | [with the flag, address not 0](https://github.com/uACPI/uACPI/blob/e05715b2e6a3ae913aecdb86f4fd2dba30304e45/source/sleep.c#L545-L575) | [nothing is written](https://github.com/uACPI/uACPI/blob/e05715b2e6a3ae913aecdb86f4fd2dba30304e45/source/io.c#L799-L833) (uACPI) | [keyboard controller](https://github.com/managarm/managarm/blob/02e507e9a587596f13ea18a248f043ce901ad1fb/sif/src/acpi/pm.rs#L64-L74) |
+| SerenityOS | [from version 2 on, with the flag](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L210-L218) | [width 0 counts as 8 bits](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/GenericAddress.cpp#L38-L48), one byte is [written into memory](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/GenericAddress.cpp#L135-L141) | nothing, [the CPUs are halted](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L243-L250) |
+| Zircon, Redox | not found | - | ways of their own, see below |
+| seL4, xv6 | not found | - | - |
+
+If the register is a port, the width does not count: [ACPICA](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/acpi/acpica/hwxface.c#L48-L62) and [uACPI](https://github.com/uACPI/uACPI/blob/e05715b2e6a3ae913aecdb86f4fd2dba30304e45/source/sleep.c#L562-L572) write 8 bits.
+
+### FADT shorter than its version
+
+32 FADTs of the same collection: 24 of version 5 with 244 bytes, 7 of version 6 with 268, one of version 4 with 132 on a machine that has a complete one too.
+
+| System | What is done |
+|---|---|
+| Linux, FreeBSD, Zircon | ACPICA fills its own copy with 0 and [copies as many bytes as there are](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/acpi/acpica/tbfadt.c#L366-L373), so what is missing is 0. "Only the length can be trusted": up to 132 bytes [four fields that were reserved are set to 0](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/acpi/acpica/tbfadt.c#L444-L460). No message was found for a table that is too short. The version stays as it is |
+| Managarm | uACPI [copies as many bytes as there are](https://github.com/uACPI/uACPI/blob/e05715b2e6a3ae913aecdb86f4fd2dba30304e45/source/tables.c#L1364-L1386) and [sets the version that fits the length](https://github.com/uACPI/uACPI/blob/e05715b2e6a3ae913aecdb86f4fd2dba30304e45/source/tables.c#L1197-L1231), with a warning: 3 for 244 bytes, 5 for 268, 2 for 132 |
+| OpenBSD | the copy is [as long as the table](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L1450-L1455), which fields are read is decided by [the version](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L1175-L1184). The registers for sleep are read only [from version 5 on with the flag for reduced hardware](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L1134-L1140). |
+| SerenityOS | the length is asked before [the sleep control register](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L262-L265) and [the 64-bit addresses of PM1](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L327-L355) are used. For the reset register the version is asked |
+| Redox | `acpid` takes the bytes from 116 to 243 [only if all of them are there](https://gitlab.redox-os.org/redox-os/base/-/blob/9397a4ee36214db63bc258c5f7da650d6cc118f8/drivers/acpid/src/acpi.rs#L735-747). Later fields are not known to it |
+| seL4 | reads [only the flags](https://github.com/seL4/seL4/blob/8ba0f98b6fd20a74b8eae9cf8ce9eee3d91c291d/src/plat/pc99/machine/acpi.c#L427-L460) |
+| xv6 | does not read the FADT |
+
 ### What was broken, and what is done
 
 Only where the source says what was wrong.
@@ -140,6 +170,7 @@ These are conclusions, not statements of the sources.
 - Zircon and SerenityOS send INIT to all before the first pause, so the 10 ms are needed once and not for every CPU.
 - The memory window is the part that is trusted least. Linux wants a second witness for it, FreeBSD compares it with the ports, OpenBSD uses it only where the ports do not reach.
 - Host bridges come from AML in all systems that run AML in the normal case. Redox and SerenityOS do without, and look at fixed places in addition (bus 80h, the functions of device 0).
+- A reset register that is a port and is named as memory: ACPICA and uACPI write nothing only because the width is 0 there. With 8 they would write into ordinary memory, as OpenBSD and SerenityOS do. Linux, FreeBSD, OpenBSD and Managarm then go on to other ways, SerenityOS does not restart.
 - `_S5_` cannot be read without AML. SerenityOS, where AML is off in the normal case, has the ports of virtual machines in its place.
 
 ## Linux
@@ -231,7 +262,7 @@ These are conclusions, not statements of the sources.
 - PCI: [the window if there is an MCFG](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Arch/x86_64/PCI/Initializer.cpp#L26-L76), otherwise ports. [Along bridges](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Bus/PCI/Controller/HostController.cpp#L139-L221), each bus once. Afterwards functions 1 to 7 of device 0 on bus 0 are taken as further host bridges, each for the bus with its number.
 - Size: [all ones, read, old value](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Bus/PCI/API.cpp#L220-L233).
 - AML has to be [asked for](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Boot/CommandLine.cpp#L202-L214) on the command line. It takes only the DSDT, [from the 32-bit field](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L184-L208).
-- Off with AML: [`_S5_`, PM1a, PM1b](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L252-L312), or the sleep control register on a hardware-reduced machine. Without: [ports of QEMU and VirtualBox](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Arch/x86_64/PowerState.cpp#L18-L22). Restart: [reset register](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L210-L250) if the FADT has one, then the keyboard controller.
+- Off with AML: [`_S5_`, PM1a, PM1b](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L252-L312), or the sleep control register on a hardware-reduced machine. Without: [ports of QEMU and VirtualBox](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Arch/x86_64/PowerState.cpp#L18-L22). Restart: [reset register](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L227-L250) if the FADT has one, then the CPUs are halted; [the keyboard controller](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Tasks/PowerStateSwitchTask.cpp#L116-L127) if it has none or the write was refused.
 
 ## seL4
 
