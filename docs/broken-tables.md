@@ -56,8 +56,26 @@ What goes unnoticed (`make test` writes the counts for every value to `build/tab
 
 So a kernel can rely on a remark as a sign that something is wrong, and not on the absence of one. For the CPUs there is a second way that does not need the table: to start all others and see who reports.
 
+## AML with one byte changed
+
+Commit `f4c1ea5`. Every byte of the code in the 42 DSDTs of QEMU, set to 0, to 0xff, raised by 1, and with its highest bit turned: 1,903,622 cases. The checksum is not looked at, it would show each of them. The start is run, and then the value for switching off is asked for.
+
+| | cases |
+|---|---|
+| the start comes to its end | 1,901,225 |
+| the start ends for lack of room, with 1 MiB and 4,096 names | 2,397 |
+| the value for off is the same | 1,893,256 |
+| there is no value | 10,072 |
+| another value | 294 |
+| another value, and nothing else unusual in the start | 252 |
+
+- Every case comes to an end, none with an access outside of the table or the room.
+- One wrong byte can stop everything that needs AML to be run. A kernel needs a way without it, at least for the CPUs, PCI and off.
+
 ## Random input
 
 A fuzzer that sees which lines were reached ([fuzz.c](../tests/fuzz.c)) ran for a minute at a time, up to 638,850 inputs, and found nothing in the library. Its inputs reached 97 % of the lines.
 
 To see what that is worth, six mistakes were put into copies of the library, one in each. The fuzzer found four of them within 12 s and one within 7 s. One it did not find in 30 s: a list in the MCFG that reads its last entry over the end of the table if the length does not fit. The changes above, which go through every length in turn, find this one at once. The MCFG had only been a small part of one large first input. With an input of its own the fuzzer needs less than 20 s.
+
+The code that runs AML got a longer run, and it found something after a clean minute: 4 bytes in a table are enough for a field of 2^28 bits, and to write it counted as one step. So the limit in steps, which is there against loops without an end, did not hold. Now every access to a register is a step.
