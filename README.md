@@ -74,7 +74,7 @@ AML run by the kernel, tried without KVM so far. What it finds is the same as QE
 - Roots of PCI with their buses, from `_CRS`.
 - Devices: none more than by reading, and `_STA` takes none away. This says something about the tables of QEMU, not about real ones: there `_STA` has to be run for 32,952 of 41,355 devices.
 - What the code of the firmware does to the machine: 11 to 318 reads and 2 to 301 writes in one run of everything, the most with 300 places for CPUs. Memory and PCI are only read. No waiting.
-- It takes up to 2,424 bytes of stack and 181 KB of room for values. The start takes 6 to 9 ms.
+- It takes up to 2,424 bytes of stack and 181 KB of room for values. The start takes 5 to 9 ms, not a final time.
 - With too little room nothing can be run. The kernel says so and goes on with what can be read.
 
 If the FADT names no port for turning ACPI on, ACPI is always on. The bit that says so must not be asked then: 1 of 786 real tables is like that. Tried with ACPI turned off before and the port taken out of the table: the machine still switches off.
