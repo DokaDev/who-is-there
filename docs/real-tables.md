@@ -59,6 +59,7 @@ For the 662 machines whose AML is there as bytes. Right is what `acpiexec` evalu
 | the first `_S5_` in the DSDT, the bytes behind it as they are | 659 | 0 | 3 |
 | every `_S5_` in all tables, only if numbers follow | 662 | 0 | 0 |
 | the name `\_S5_`, after all names have been read | 662 | 0 | 0 |
+| the name `\_S5`, after the start of the AML has been run, with made-up registers | 662 | 0 | 0 |
 
 - On the 3 machines where the first way finds nothing (2148E87727EE, 428B8D25DDA9, BCEEED753BA5) the name is in an SSDT.
 - The letters are there exactly once on every machine, and what follows are plain numbers of 8 bits. What the first way would get wrong, a number of 16 bits or a name in place of a number, is on none of them.
@@ -108,17 +109,23 @@ How far does reading go? 121,665 devices are not below an `If`:
 | | have it | in the table | has to be run |
 |---|---|---|---|
 | `_HID`, what the device is | 51,483 | 45,766 | 5,717 |
+| `_CID`, what it is compatible with | 11,183 | 10,367 | 816 |
+| `_ADR`, its place on the bus above it | 76,431 | 62,819 | 13,612 |
 | `_STA`, whether it is there | 41,355 | 8,403 | 32,952 |
+| `_CRS`, its addresses and interrupts | 33,132 | 7,050 | 26,082 |
+| `_PRT`, which interrupt a PCI slot has | 12,673 | 344 | 12,329 |
 
 - Of the 51,483 devices that say what they are, 22,520 can be read in both, a device without `_STA` being there.
+- For 43,323 of the 121,665 something has to be run to know what the device is, by `_HID` or `_ADR`, and whether it is there.
 - 960 devices are the beginning of a PCI (PNP0A03 or PNP0A08), all with an id that can be read. But for 912 of them the segment, the first bus or the resources have to be run.
+- 68 values of these kinds that can be read are at names that `acpiexec` does not have, on 8 machines, the ones with an error in a table (below). Where both have an answer after the start, it is the same.
 - What is in the table can still be changed by code that runs later. On A66DA0DE4D88 the first PCI root says 255 for its last bus, and 63 after its `_INI` has run.
 
 So the names say what may be there. Whether it is, and on most machines where a PCI begins, is known only after something has been run.
 
 ## AML, run
 
-Commit `2d4dfbb`. The library loads the tables of a machine, runs what a kernel runs at the start (`_REG`, `_STA`, `_INI`), and then asks each device for `_STA`, `_CRS`, `_HID`, `_CID`, `_UID`, `_ADR`, `_BBN`, `_SEG`, `_PRT` and `_S5_`. `acpiexec` does the same with the same tables. The registers are made up on both sides: memory that begins with 0. So the answers say nothing about these machines, only whether both understand the code in the same way.
+Commit `143e42b`. The library loads the tables of a machine, runs what a kernel runs at the start (`_REG`, `_STA`, `_INI`), and then asks each device for `_STA`, `_CRS`, `_HID`, `_CID`, `_UID`, `_ADR`, `_BBN`, `_SEG`, `_PRT` and `_S5_`. `acpiexec` does the same with the same tables. The registers are made up on both sides: memory that begins with 0. So the answers say nothing about these machines, only whether both understand the code in the same way.
 
 662 machines, and the start comes to its end on all of them:
 
@@ -143,4 +150,15 @@ Neither side has a value for 486 more, and the reasons fit. Most of these are 43
 - 6 calls on 6 machines do not end by themselves with registers of 0. Both sides stop them. A kernel needs such a limit too.
 - The tables of QEMU, 42: 14,409 answers the same, none different. 48 `_PRT` are too large for `acpiexec`.
 - Tables written for it by hand found four mistakes of the library that the 662 machines had not shown, for example in numbers written as text that are too large.
+- `_REG` tells the code of a table which registers can be used. If it is told so for those of PCI too, something comes out differently on 34 of the 662: on 28 only values of names, on 6 the `_CRS` of an interrupt line. No `_STA` and no root of a PCI is another one.
+- A reference can lead to a local or a name of a call that is over. The library ends the call then. On none of the 662 does it happen.
+- Of the machines that have AML as source only, 93 could be compiled again. All start, and of 24,100 calls 24,049 give a value, 5 nothing, 40 need registers behind a protocol, 6 a name that is not there. This was not compared with `acpiexec`.
 
+How much a kernel has to have ready, by a program that is compiled like one:
+
+| | least | half of the 662 need at most | most |
+|---|---|---|---|
+| stack | 2,352 bytes | 5,040 | 26,864 |
+| room for values, tried in powers of 2, and 16 bytes for each name besides | 8 KiB | 256 KiB | 8,192 KiB |
+
+658 of the 662 get by with 1 MiB of room, the other 4 need 2 to 8 MiB.
