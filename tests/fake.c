@@ -183,6 +183,7 @@ void fake_machine(struct fake *fake, const struct file *files, uint32_t count, b
 #define ROOM(list) (uint32_t)(sizeof(list) / sizeof((list)[0]))
 
 void read_everything(const struct memory *memory, uint64_t rsdp, struct everything *all) {
+    struct acpi_remarks *remarks = &all->remarks;
     all->remarks = (struct acpi_remarks){.list = all->remark_list, .room = ROOM(all->remark_list)};
     all->tables = (struct acpi_tables){.list = all->table_list, .room = ROOM(all->table_list)};
     all->madt = (struct acpi_madt){.cpus = all->cpus,
@@ -191,12 +192,27 @@ void read_everything(const struct memory *memory, uint64_t rsdp, struct everythi
                                    .ioapic_room = ROOM(all->ioapics),
                                    .overrides = all->overrides,
                                    .override_room = ROOM(all->overrides)};
-    all->have_madt = false;
-    all->have_tables = acpi_find_tables(memory, rsdp, &all->tables, &all->remarks);
+    all->mcfg = (struct acpi_mcfg){.ranges = all->ranges, .room = ROOM(all->ranges)};
+    all->srat = (struct acpi_srat){.cpus = all->domains, .room = ROOM(all->domains)};
+    all->have_madt = all->have_fadt = all->have_dsdt = all->have_facs = false;
+    all->have_mcfg = all->have_hpet = all->have_srat = false;
+    all->have_tables = acpi_find_tables(memory, rsdp, &all->tables, remarks);
     if (!all->have_tables)
         return;
-    const struct acpi_table *table = acpi_get_table(&all->tables, "APIC", &all->remarks);
-    all->have_madt = table && acpi_read_madt(table, &all->madt, &all->remarks);
+    const struct acpi_table *table = acpi_get_table(&all->tables, "APIC", remarks);
+    all->have_madt = table && acpi_read_madt(table, &all->madt, remarks);
+    table = acpi_get_table(&all->tables, "FACP", remarks);
+    all->have_fadt = table && acpi_read_fadt(table, &all->fadt, remarks);
+    if (all->have_fadt) {
+        all->have_dsdt = acpi_find_dsdt(memory, &all->fadt, &all->dsdt, remarks);
+        all->have_facs = acpi_find_facs(memory, &all->fadt, &all->facs, remarks);
+    }
+    table = acpi_get_table(&all->tables, "MCFG", remarks);
+    all->have_mcfg = table && acpi_read_mcfg(table, &all->mcfg, remarks);
+    table = acpi_get_table(&all->tables, "HPET", remarks);
+    all->have_hpet = table && acpi_read_hpet(table, &all->hpet, remarks);
+    table = acpi_get_table(&all->tables, "SRAT", remarks);
+    all->have_srat = table && acpi_read_srat(table, &all->srat, remarks);
 }
 
 static uint32_t least(uint32_t a, uint32_t b) { return a < b ? a : b; }
@@ -229,5 +245,47 @@ void visit_everything(const struct everything *all, visitor *visit, void *contex
                   madt->overrides[i].flags);
         VISIT("madt.counts", madt->cpu_count, madt->ioapic_count, madt->override_count);
     }
+#define REGISTER(what, r) VISIT(what, (r).space, (r).width, (r).offset, (r).access, (r).address)
+    if (all->have_fadt) {
+        const struct acpi_fadt *fadt = &all->fadt;
+        VISIT("fadt.dsdt", fadt->dsdt[0], fadt->dsdt[1]);
+        VISIT("fadt.facs", fadt->facs[0], fadt->facs[1]);
+        VISIT("fadt.sci", fadt->sci);
+        VISIT("fadt.smi", fadt->smi_command, fadt->acpi_enable, fadt->acpi_disable);
+        VISIT("fadt.flags", fadt->flags, fadt->boot_architecture);
+        REGISTER("fadt.pm1a_event", fadt->pm1a_event);
+        REGISTER("fadt.pm1b_event", fadt->pm1b_event);
+        REGISTER("fadt.pm1a_control", fadt->pm1a_control);
+        REGISTER("fadt.pm1b_control", fadt->pm1b_control);
+        REGISTER("fadt.pm_timer", fadt->pm_timer);
+        REGISTER("fadt.reset", fadt->reset);
+        VISIT("fadt.can", fadt->can_reset, fadt->reset_value, fadt->hardware_reduced);
+        REGISTER("fadt.sleep_control", fadt->sleep_control);
+        REGISTER("fadt.sleep_status", fadt->sleep_status);
+    }
+    if (all->have_dsdt)
+        VISIT("dsdt", all->dsdt.address, all->dsdt.revision, all->dsdt.length, all->dsdt.sum_right);
+    if (all->have_facs)
+        VISIT("facs", all->facs.address, all->facs.length, all->facs.version, all->facs.flags);
+    if (all->have_mcfg) {
+        for (uint32_t i = 0; i < least(all->mcfg.count, all->mcfg.room); i++) {
+            const struct acpi_pci_range *range = &all->mcfg.ranges[i];
+            VISIT("mcfg.range", range->address, range->segment, range->first_bus, range->last_bus);
+        }
+        VISIT("mcfg.count", all->mcfg.count);
+    }
+    if (all->have_hpet) {
+        REGISTER("hpet.registers", all->hpet.registers);
+        VISIT("hpet.block", all->hpet.block_id, all->hpet.number, all->hpet.least_ticks,
+              all->hpet.protection);
+    }
+    if (all->have_srat) {
+        for (uint32_t i = 0; i < least(all->srat.count, all->srat.room); i++) {
+            const struct acpi_cpu_domain *cpu = &all->srat.cpus[i];
+            VISIT("srat.cpu", cpu->apic_id, cpu->domain, cpu->enabled);
+        }
+        VISIT("srat.count", all->srat.count);
+    }
+#undef REGISTER
 #undef VISIT
 }

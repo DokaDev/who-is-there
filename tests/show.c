@@ -1,12 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* What the library says about tables that are given as files, each in a machine of its own. One line for each
-   value: the file, what it is, the numbers in hexadecimal. Read by tests/expected.py. */
+/* What the library says about tables that are given as files. Each argument is a machine, its files with
+   commas between them. One line for each value: the argument, what it is, the numbers in hexadecimal. Read by
+   tests/expected.py. */
 
+#define _POSIX_C_SOURCE 200809L
 #include "fake.h"
 
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void print(void *name, const char *what, const uint64_t *values, uint32_t count) {
     printf("%s %s", (const char *)name, what);
@@ -18,14 +21,18 @@ static void print(void *name, const char *what, const uint64_t *values, uint32_t
 int main(int count, char **names) {
     static struct everything all;
     for (int i = 1; i < count; i++) {
-        struct file file;
+        struct file files[16];
+        uint32_t file_count = 0;
         struct fake fake;
-        if (!file_read(&file, names[i])) {
-            fprintf(stderr, "show: cannot read %s\n", names[i]);
-            return 1;
+        char *names_left = strdup(names[i]);
+        for (char *name = strtok(names_left, ","); name && file_count < 16; name = strtok(NULL, ",")) {
+            if (!file_read(&files[file_count++], name)) {
+                fprintf(stderr, "show: cannot read %s\n", name);
+                return 1;
+            }
         }
         fake_start(&fake);
-        fake_machine(&fake, &file, 1, false);
+        fake_machine(&fake, files, file_count, false);
         read_everything(&fake.memory, MACHINE_RSDP, &all);
         visit_everything(&all, print, names[i]);
         for (uint32_t k = 0; k < all.remarks.count && k < all.remarks.room; k++) {
@@ -34,7 +41,9 @@ int main(int count, char **names) {
                    acpi_problem_text(remark->problem));
         }
         fake_end(&fake);
-        free(file.bytes);
+        while (file_count > 0)
+            free(files[--file_count].bytes);
+        free(names_left);
     }
     return 0;
 }

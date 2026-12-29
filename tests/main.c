@@ -26,6 +26,8 @@ int main(void) {
     alarm(20); /* a loop without an end is a failure too */
     test_tables();
     test_madt();
+    test_fadt();
+    test_others();
     printf("by hand: %u checks, %u failed\n", checks, failures);
     return failures != 0;
 }

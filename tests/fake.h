@@ -67,14 +67,28 @@ struct everything {
     struct acpi_remarks remarks;
     struct acpi_tables tables;
     struct acpi_madt madt;
+    struct acpi_fadt fadt;
+    struct acpi_table dsdt;
+    struct acpi_facs facs;
+    struct acpi_mcfg mcfg;
+    struct acpi_hpet hpet;
+    struct acpi_srat srat;
     bool have_tables;
     bool have_madt;
+    bool have_fadt;
+    bool have_dsdt;
+    bool have_facs;
+    bool have_mcfg;
+    bool have_hpet;
+    bool have_srat;
 
     struct acpi_remark remark_list[64];
     struct acpi_table table_list[32];
     struct acpi_cpu cpus[512];
     struct acpi_ioapic ioapics[16];
     struct acpi_override overrides[32];
+    struct acpi_pci_range ranges[16];
+    struct acpi_cpu_domain domains[512];
 };
 
 void read_everything(const struct memory *memory, uint64_t rsdp, struct everything *all);

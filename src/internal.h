@@ -35,6 +35,12 @@ const uint8_t *acpi_view(const struct memory *memory, uint64_t address, uint64_t
 bool acpi_load(const struct memory *memory, uint64_t address, const char *expected, struct acpi_table *table,
                struct acpi_remarks *remarks);
 
+/* A Generic Address Structure, 12 bytes. ACPI 5.2.3.2. */
+static inline struct acpi_register get_register(const uint8_t *at) {
+    return (struct acpi_register){
+        .space = at[0], .width = at[1], .offset = at[2], .access = at[3], .address = get64(at + 4)};
+}
+
 /* An entry of the MADT or the SRAT: a type, a length that covers both, the rest. */
 struct acpi_entry {
     const uint8_t *bytes;

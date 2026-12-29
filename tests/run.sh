@@ -18,7 +18,8 @@ for file in src/*.c; do
 done
 
 # shellcheck disable=SC2086
-clang $flags $sanitize -O1 src/*.c tests/fake.c tests/main.c tests/tables.c tests/madt.c -o "$out/by-hand"
+clang $flags $sanitize -O1 src/*.c tests/fake.c tests/main.c tests/tables.c tests/madt.c \
+    tests/fadt.c tests/others.c -o "$out/by-hand"
 "$out/by-hand"
 
 # shellcheck disable=SC2086

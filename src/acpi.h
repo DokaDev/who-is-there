@@ -139,4 +139,108 @@ struct acpi_madt {
    left out. */
 bool acpi_read_madt(const struct acpi_table *table, struct acpi_madt *madt, struct acpi_remarks *remarks);
 
+/* FADT, letters "FACP" */
+
+/* Where a register is. ACPI calls it Generic Address Structure. */
+struct acpi_register {
+    uint64_t address; /* 0: there is no such register */
+    uint8_t space;    /* ACPI_IN_MEMORY and so on */
+    uint8_t width;    /* in bits */
+    uint8_t offset;   /* in bits */
+    uint8_t access;   /* 0 not said, 1 to 4: 1, 2, 4, 8 bytes at once */
+};
+
+enum { ACPI_IN_MEMORY = 0, ACPI_IN_PORTS = 1, ACPI_IN_PCI = 2 };
+
+/* An old FADT is shorter. A field that is not in it is 0 here: the length decides, not the version. For
+   registers that are there with 32 and with 64 bits the longer one counts unless it is 0. */
+struct acpi_fadt {
+    uint64_t address;                /* of the FADT itself */
+    struct acpi_register pm1a_event; /* the first half is the status, the second half what is enabled */
+    struct acpi_register pm1b_event;
+    struct acpi_register pm1a_control;
+    struct acpi_register pm1b_control;
+    struct acpi_register pm_timer;
+    struct acpi_register reset;
+    struct acpi_register sleep_control; /* these two instead of PM1 if hardware_reduced */
+    struct acpi_register sleep_status;
+    uint64_t dsdt[2]; /* the address that counts, then the other one if it is different; 0: none */
+    uint64_t facs[2];
+    uint32_t smi_command; /* a port; 0: ACPI is always on */
+    uint32_t flags;
+    uint16_t sci; /* the interrupt for all of ACPI */
+    uint16_t boot_architecture;
+    uint8_t acpi_enable; /* written to smi_command */
+    uint8_t acpi_disable;
+    uint8_t reset_value;
+    bool can_reset; /* the flag for it is set and the register is there */
+    bool hardware_reduced;
+};
+
+bool acpi_read_fadt(const struct acpi_table *table, struct acpi_fadt *fadt, struct acpi_remarks *remarks);
+
+/* The table that the FADT names. If there is none at the address that counts, the other one is tried. */
+bool acpi_find_dsdt(const struct memory *memory, const struct acpi_fadt *fadt, struct acpi_table *dsdt,
+                    struct acpi_remarks *remarks);
+
+struct acpi_facs {
+    uint64_t address; /* the lock shared with the firmware is at address + 16 */
+    uint32_t length;
+    uint32_t flags;
+    uint8_t version;
+};
+
+/* It has no checksum, only its letters and its length can be looked at. A machine that is hardware_reduced
+   need not have one. */
+bool acpi_find_facs(const struct memory *memory, const struct acpi_fadt *fadt, struct acpi_facs *facs,
+                    struct acpi_remarks *remarks);
+
+/* MCFG: PCI through memory */
+
+struct acpi_pci_range {
+    uint64_t address; /* of bus 0, also if first_bus is another one */
+    uint16_t segment;
+    uint8_t first_bus;
+    uint8_t last_bus;
+};
+
+struct acpi_mcfg {
+    struct acpi_pci_range *ranges;
+    uint32_t room;
+    uint32_t count;
+};
+
+/* The caller sets the list and its room. A range that ends before it begins, or with address 0, is left out.
+ */
+bool acpi_read_mcfg(const struct acpi_table *table, struct acpi_mcfg *mcfg, struct acpi_remarks *remarks);
+
+/* HPET: a timer */
+
+struct acpi_hpet {
+    struct acpi_register registers;
+    uint32_t block_id; /* what the timer says about itself in its first register */
+    uint16_t least_ticks;
+    uint8_t number;
+    uint8_t protection;
+};
+
+bool acpi_read_hpet(const struct acpi_table *table, struct acpi_hpet *hpet, struct acpi_remarks *remarks);
+
+/* SRAT: which CPU belongs to which domain. Its entries for memory and devices are not read. */
+
+struct acpi_cpu_domain {
+    uint32_t apic_id;
+    uint32_t domain;
+    bool enabled; /* if not, the entry says nothing */
+};
+
+struct acpi_srat {
+    struct acpi_cpu_domain *cpus;
+    uint32_t room;
+    uint32_t count;
+};
+
+/* The caller sets the list and its room. */
+bool acpi_read_srat(const struct acpi_table *table, struct acpi_srat *srat, struct acpi_remarks *remarks);
+
 #endif

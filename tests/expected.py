@@ -8,7 +8,10 @@ import shutil
 import subprocess
 import sys
 
-DATA = ("APIC",)
+DATA = ("APIC", "FACP", "HPET", "MCFG", "SRAT")
+
+# The FADT names two tables. In the played machine of three files they lie here (machine_address in fake.c).
+FACS, DSDT = 0x7F010000, 0x7F020000
 
 # From tests/qtest/bios-tables-test.c of QEMU 10.0.13: (places for CPUs, CPUs that are on).
 CPUS = {
@@ -29,11 +32,11 @@ FIELD = re.compile(r"^\[[0-9A-F]+h (\d+) +[0-9A-F]+h\] +(.+?) : ?(.*)$")
 
 
 def fields(path):
-    """Name and value of every field that iasl prints with an offset, in order."""
+    """Offset, name and value of every field that iasl prints with an offset, in order."""
     for line in path.read_text(errors="replace").splitlines():
         match = FIELD.match(line)
         if match:
-            yield match[2], match[3].split(" [")[0].strip()
+            yield int(match[1]), match[2], match[3].split(" [")[0].strip()
 
 
 def number(text):
@@ -43,7 +46,7 @@ def number(text):
 def entries(found):
     """The fields split where a new entry begins; the first part is the table itself."""
     parts = [{}]
-    for name, value in found:
+    for _, name, value in found:
         if name == "Subtable Type":
             parts.append({})
         parts[-1].setdefault(name, value)
@@ -55,7 +58,7 @@ def header(top):
     return "table", [letters, number(top["Revision"]), number(top["Table Length"]), 1]
 
 
-def madt(parts):
+def madt(parts, _):
     top = parts[0]
     yield "madt.local_apic", [number(top["Local Apic Address"])]
     yield "madt.has_8259", [number(top["Flags (decoded below)"]) & 1]
@@ -78,35 +81,104 @@ def madt(parts):
     yield "madt.counts", [len(cpus), len(ioapics), len(overrides)]
 
 
-READERS = {"APIC": madt}
+def fadt(_, found):
+    at = {offset: value for offset, _, value in found}
+
+    def value(offset):
+        return number(at.get(offset, "0"))
+
+    def register(offset):
+        return [value(offset), value(offset + 1), value(offset + 2), value(offset + 3), value(offset + 4)]
+
+    def twice(old, length, new):
+        return register(new) if value(new + 4) else [1, value(length) * 8, 0, 0, value(old)]
+
+    yield "fadt.dsdt", [DSDT, 0]
+    yield "fadt.facs", [FACS, 0]
+    yield "fadt.sci", [value(46)]
+    yield "fadt.smi", [value(48), value(52), value(53)]
+    yield "fadt.flags", [value(112), value(109)]
+    yield "fadt.pm1a_event", twice(56, 88, 148)
+    yield "fadt.pm1b_event", twice(60, 88, 160)
+    yield "fadt.pm1a_control", twice(64, 89, 172)
+    yield "fadt.pm1b_control", twice(68, 89, 184)
+    yield "fadt.pm_timer", twice(76, 91, 208)
+    yield "fadt.reset", register(116)
+    yield "fadt.can", [value(112) >> 10 & 1, value(128), value(112) >> 20 & 1]
+    yield "fadt.sleep_control", register(244)
+    yield "fadt.sleep_status", register(256)
+
+
+def named_by_fadt(tables, machine):
+    facs, dsdt = ((tables / machine / name).read_bytes() for name in ("FACS", "DSDT"))
+    yield "dsdt", [DSDT, dsdt[8], len(dsdt), 1]
+    yield "facs", [FACS, len(facs), facs[32], int.from_bytes(facs[20:24], "little")]
+
+
+def mcfg(_, found):
+    ranges = [value for offset, _, value in found if offset >= 44]
+    for i in range(0, len(ranges), 5):
+        yield "mcfg.range", [number(value) for value in ranges[i : i + 4]]
+    yield "mcfg.count", [len(ranges) // 5]
+
+
+def hpet(_, found):
+    at = {offset: number(value) for offset, _, value in found if offset >= 36 and "Structure" not in value}
+    yield "hpet.registers", [at[40], at[41], at[42], at[43], at[44]]
+    yield "hpet.block", [at[36], at[52], at[53], at[55]]
+
+
+def srat(parts, _):
+    cpus = []
+    for entry in parts[1:]:
+        kind = number(entry["Subtable Type"])
+        if kind == 0:
+            domain = number(entry["Proximity Domain Low(8)"])
+        elif kind == 2:
+            domain = number(entry["Proximity Domain"])
+        else:
+            continue
+        cpus.append([number(entry["Apic ID"]), domain, number(entry["Flags (decoded below)"]) & 1])
+    yield from (("srat.cpu", cpu) for cpu in cpus)
+    yield "srat.count", [len(cpus)]
+
+
+READERS = {"APIC": madt, "FACP": fadt, "HPET": hpet, "MCFG": mcfg, "SRAT": srat}
 
 
 def main():
     tables, work, show = (pathlib.Path(argument) for argument in sys.argv[1:4])
     names = sorted(
-        str(path.relative_to(tables))
-        for path in tables.glob("*/*")
-        if path.name.split(".")[0] in DATA
+        str(path.relative_to(tables)) for path in tables.glob("*/*") if path.name.split(".")[0] in DATA
     )
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    copies = {}
+    copies, machines = {}, {}
     for name in names:
         copies[name] = work / (name.replace("/", "-") + ".dat")
         shutil.copyfile(tables / name, copies[name])
-    subprocess.run(["iasl", "-d", *(path.name for path in copies.values())], cwd=work, check=True, capture_output=True)
+        files = [tables / name]
+        if "/FACP" in name:
+            files += [files[0].with_name("FACS"), files[0].with_name("DSDT")]
+        machines[",".join(map(str, files))] = name
+    subprocess.run(
+        ["iasl", "-d", *(path.name for path in copies.values())], cwd=work, check=True, capture_output=True
+    )
 
     said = {name: [] for name in names}
-    paths = {str(tables / name): name for name in names}
-    output = subprocess.run([show, *paths], check=True, capture_output=True, text=True).stdout
+    output = subprocess.run([show, *machines], check=True, capture_output=True, text=True).stdout
     for line in output.splitlines():
-        path, rest = line.split(" ", 1)
-        said[paths[path]].append(rest)
+        machine, rest = line.split(" ", 1)
+        said[machines[machine]].append(rest)
 
     wrong = values = 0
     for name in names:
-        parts = entries(fields(copies[name].with_suffix(".dsl")))
-        expected = [header(parts[0]), *READERS[name.split("/")[1].split(".")[0]](parts)]
+        machine, table = name.split("/")
+        found = list(fields(copies[name].with_suffix(".dsl")))
+        parts = entries(found)
+        expected = [header(parts[0]), *READERS[table.split(".")[0]](parts, found)]
+        if table.startswith("FACP"):
+            expected += named_by_fadt(tables, machine)
         expected = [" ".join([what, *(f"{value:x}" for value in line)]) for what, line in expected]
         values += len(expected)
         if said[name] != expected:

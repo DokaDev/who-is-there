@@ -33,5 +33,7 @@ void check_remarks(const char *file, int line, const char *function, const struc
 
 void test_tables(void);
 void test_madt(void);
+void test_fadt(void);
+void test_others(void);
 
 #endif
