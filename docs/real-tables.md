@@ -49,3 +49,29 @@ So a kernel that counts entries is wrong on about half of these machines, and on
 - 15 FADTs name two different addresses for the FACS. None names two for the DSDT.
 - 3 machines have the reset register at 0xcf9 in memory. It is a port. 2 of them say that it can be used for a reset (2BCF481E15A0, E4A738095425). A kernel that follows the table writes into ordinary memory there. The library remarks every register in memory below 1 MiB.
 - 8 machines have the registers of the reduced form in place of PM1, all with version 5 of the FADT. 7 of them have the one for sleep at port 0x405, one names none.
+
+## The value for switching off
+
+For the 662 machines whose AML is there as bytes. Right is what `acpiexec` evaluates for `\_S5` with the DSDT and all SSDTs of a machine.
+
+| way | right | wrong value | nothing found |
+|---|---|---|---|
+| the first `_S5_` in the DSDT, the bytes behind it as they are | 659 | 0 | 3 |
+| every `_S5_` in all tables, only if numbers follow | 662 | 0 | 0 |
+
+- On the 3 machines where the first way finds nothing (2148E87727EE, 428B8D25DDA9, BCEEED753BA5) the name is in an SSDT.
+- The letters are there exactly once on every machine, and what follows are plain numbers of 8 bits. What the first way would get wrong, a number of 16 bits or a name in place of a number, is on none of them.
+
+| for PM1a, PM1b | machines |
+|---|---|
+| 7, 0 | 379 |
+| 5, 0 | 141 |
+| 7, 7 | 76 |
+| 5, 5 | 58 |
+| 2, 2 | 5 |
+| 0, 7 | 2 |
+| 0, 0 | 1 |
+
+- A fixed value would be wrong on at least 207 of them, the 455 with 7 for PM1a being the largest group.
+- 0 is a value like the others. It cannot stand for "not found".
+- Only 2 of the 662 have a second register, PM1b, and these are the two with 0, 7 (80DC1538C4FA, AB6EADEE22B9). A kernel that writes only the first one writes 0 there.

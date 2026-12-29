@@ -63,6 +63,10 @@ The times are from single starts while other things ran, final ones follow.
 
 Reset through the register and the value that the FADT names: works, with KVM and TCG. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 
+Off, with the registers of the FADT and the value of `_S5_`, looked for by its name in the bytes: works on both kinds of machine, with KVM and TCG. The value is 0 there, so this shows that the registers and the order are right and not that the value is.
+
+The value was looked for in the tables of 662 real machines, too ([real-tables.md](docs/real-tables.md)). To look for the name in all tables gives the value that the reference implementation evaluates on all of them. Only in the DSDT, it is missing on 3. Seven different pairs of values occur, so a kernel cannot carry a fixed one.
+
 Broken tables, 225,256 cases, every one compared with what was read before the change ([broken-tables.md](docs/broken-tables.md)):
 
 - No case led to an access outside of a table or to a loop without an end.
