@@ -30,7 +30,7 @@ What is to be tried and how: [plan.md](docs/plan.md).
 Nine kernels, read from their source ([existing-kernels.md](docs/existing-kernels.md)):
 
 - A table with a wrong checksum is used all the same by most of them, with a message or without a look at the checksum. Nearly all want the first one, the RSDP, to be right.
-- A wrong length of an entry in the MADT: one checks the whole table before it uses anything, one goes back to a single CPU, one switches ACPI off. The others that look at it have already taken entries by then, and one does not look.
+- A wrong length of an entry in the MADT: one checks the whole table before it uses anything, one goes back to a single CPU, one switches ACPI off. The others that look at it have already taken entries by then.
 - A CPU that is in the table and does not answer: three go on without it after 1 to 10 s, one stops, five wait without limit.
 - After INIT three do not wait, one of them only on newer CPUs. One waits 0.3 ms, the others 10 to 20 ms.
 - None of those that look for PCI devices asks all 256 buses in the normal case. They start at the host bridges that AML names, at the first bus that the MCFG names, or at fixed places.
