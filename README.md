@@ -25,6 +25,17 @@ Not looked at: drivers for what is found, devices that come and go while the mac
 
 What is to be tried and how: [plan.md](docs/plan.md).
 
+## From reading
+
+Nine kernels, read from their source ([existing-kernels.md](docs/existing-kernels.md)):
+
+- A table with a wrong checksum is used all the same by most of them, with a message or without a look at the checksum. Nearly all want the first one, the RSDP, to be right.
+- A wrong length of an entry in the MADT: one checks the whole table before it uses anything, one goes back to a single CPU, one switches ACPI off. The others have already taken entries when they come to it.
+- A CPU that is in the table and does not answer: three go on without it after 1 to 10 s, one stops, five wait without limit.
+- After INIT three do not wait, one of them only on newer CPUs. One waits 0.3 ms, the others 10 to 20 ms.
+- None of those that look for PCI devices asks all 256 buses in the normal case. They start at the host bridges that AML names, or at fixed places.
+- To switch off, five of them write the value first and the bit that starts it in a second write. Two give the reason: some hardware does not take both at once.
+
 ## From trying
 
 13 machines of QEMU with different CPUs and devices, with KVM. What the kernel finds is compared with what QEMU says from outside ([list](tools/compare.py)).
