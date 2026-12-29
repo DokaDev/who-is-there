@@ -4,7 +4,7 @@
 
 A kernel goes each way once while it starts, so the first time in a start is what it costs there. Then it is done up to 1,000 times more in the same start. *First* is the median of the first times, *median* the median of the medians of all starts. A lowest and a highest median that are far apart show how much the starts differ. The order is the one of the tables below, but for running, which has starts of its own, and for PCI: there all ways through ports come first, then all through memory. What came before has already filled caches, so the first time is no cold start.
 
-The part with KVM was taken twice, since the server was not quiet when the first one began. Both are alike: the medians differ by 5 % at most, 18 of the 23 first times too. The other five differ by 5 to 24 %, so only the first digit of a first time says something. This is the second one. During it the load of the server went up once for a moment.
+The part with KVM was taken twice, since the computer was not quiet when the first one began. Both are alike: the medians differ by 5 % at most, 18 of the 23 first times too. The other five differ by 5 to 24 %, so only the first digit of a first time says something. This is the second one. During it the load of the computer went up once for a moment.
 
 ## Tables and AML
 

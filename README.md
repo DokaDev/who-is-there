@@ -20,7 +20,7 @@ Not looked at: drivers for what is found, devices that come and go while the mac
 
 - From the notes of [first-light](https://github.com/DokaDev/first-light/blob/main/docs/boot-info.md): the loader hands over the physical address of the first ACPI table (RSDP), 0 if there is none. It may lie in a region that the direct map leaves out, so the kind of the region has to be looked at first. The registers of devices are not mapped, and only one CPU runs.
 - From [half-written](https://github.com/DokaDev/half-written): the ports CF8 and CFC are enough to find an NVMe disk on the first bus.
-- The sources of QEMU 10.0.13 have the [tables of its own machines](https://github.com/qemu/qemu/tree/v10.0.13/tests/data/acpi/x86/q35) as binary files, among them machines with several hundred CPUs and with bridges behind bridges.
+- The sources of QEMU 10.0.13 have the [tables of its own machines](https://github.com/qemu/qemu/tree/v10.0.13/tests/data/acpi/x86/q35) as binary files, among them one with 260 CPUs and one with bridges behind bridges.
 - There is a [collection of tables](https://github.com/linuxhw/ACPI) (CC-BY-4.0) of 785 real machines, mostly notebooks and desktops. For 662 of them the bytes of all tables are there, AML too. For the other 123 only the tables that hold data have bytes, and AML is there as source.
 
 What is to be tried and how: [plan.md](docs/plan.md).
@@ -30,11 +30,11 @@ What is to be tried and how: [plan.md](docs/plan.md).
 Nine kernels, read from their source ([existing-kernels.md](docs/existing-kernels.md)):
 
 - A table with a wrong checksum is used all the same by most of them, with a message or without a look at the checksum. Nearly all want the first one, the RSDP, to be right.
-- A wrong length of an entry in the MADT: one checks the whole table before it uses anything, one goes back to a single CPU, one switches ACPI off. The others have already taken entries when they come to it.
+- A wrong length of an entry in the MADT: one checks the whole table before it uses anything, one goes back to a single CPU, one switches ACPI off. The others that look at it have already taken entries by then, and one does not look.
 - A CPU that is in the table and does not answer: three go on without it after 1 to 10 s, one stops, five wait without limit.
 - After INIT three do not wait, one of them only on newer CPUs. One waits 0.3 ms, the others 10 to 20 ms.
-- None of those that look for PCI devices asks all 256 buses in the normal case. They start at the host bridges that AML names, or at fixed places.
-- To switch off, five of them write the value first and the bit that starts it in a second write. Two give the reason: some hardware does not take both at once.
+- None of those that look for PCI devices asks all 256 buses in the normal case. They start at the host bridges that AML names, at the first bus that the MCFG names, or at fixed places.
+- To switch off, five of them write the value first and the bit that starts it in a second write. The reason stands in the two libraries that four of them use: some hardware or firmware does not take both at once.
 
 ## From trying
 
@@ -84,7 +84,7 @@ The tables of QEMU for these machines have no `_PTS`, no waiting, and apart from
 - The buses of a root are known only after `_CRS` has put them together, and are found.
 - To read ordinary memory, or memory below 1 MiB, is refused. That call ends, the rest goes on.
 
-If the FADT names no port for turning ACPI on, ACPI is always on. The bit that says so must not be asked then: 1 of 786 real tables is like that. Tried without KVM, with ACPI turned off before and the port taken out of the table: the machine still switches off.
+If the FADT names no port for turning ACPI on, the reference implementation takes it for on and does not read the bit that says so. The kernel here does the same: 1 of 786 real tables is like that. Tried without KVM, with ACPI turned off before and the port taken out of the table: the machine still switches off.
 
 Reset through the register and the value that the FADT names: works on q35, with KVM and TCG. The FADT of the older machine (pc) says that there is no such register, and the kernel stops there with a message. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 
@@ -107,7 +107,7 @@ Broken tables, 225,256 cases, every one compared with what was read before the c
 Tables of 785 real machines ([real-tables.md](docs/real-tables.md)):
 
 - 3,170 data tables, 31,463 lines of values: the same as `iasl` reads.
-- 408 machines have more entries for CPUs than CPUs that are enabled, 241 have gaps between the numbers. To count entries, or to take the numbers from 0 up, would be wrong there.
+- 408 machines have more entries for CPUs than CPUs that are enabled, on 241 the numbers do not go from 0 up without a gap. To count entries, or to take the numbers from 0 up, would be wrong there.
 - 27 of 19,270 checksums are wrong, none in a table on CPUs, PCI or switching off.
 - 3 machines say that their reset register, a port, is in memory. Two of the kernels above write into ordinary memory then, three write nothing.
 - AML of 662 of them, run by the library with made-up registers and compared with the reference implementation: 885,841 answers and values are the same. What is not has a cause in the tables or in the way of comparing, but for one thing: 129 `_STA` on 12 machines need a register behind a bus with its own protocol, which is not built.
