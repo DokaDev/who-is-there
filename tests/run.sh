@@ -17,11 +17,14 @@ for file in src/*.c; do
     clang $flags -O2 -ffreestanding -c "$file" -o "$out/$(basename "$file" .c).o"
 done
 
-# Cases made by hand.
+# Cases made by hand. Of the messages of iasl, four are about what tests/ends.asl and tests/asl/values.asl do
+# on purpose: a local without a value, a method that returns nothing, names that are not there.
+asl() { iasl -ve -vw 6066 -vw 6080 -vw 6084 -vw 6088 -vw 6148 -p "$2" "$1" > "$2.txt" || { cat "$2.txt"; exit 1; }; }
+asl tests/ends.asl "$out/ends"
 # shellcheck disable=SC2086
 clang $flags $sanitize -O1 src/*.c tests/fake.c tests/main.c tests/tables.c tests/madt.c tests/fadt.c \
-    tests/others.c tests/s5.c tests/read.c -o "$out/by-hand"
-"$out/by-hand"
+    tests/others.c tests/s5.c tests/read.c tests/values.c tests/run.c -o "$out/by-hand"
+"$out/by-hand" "$out/ends.aml"
 
 # The tables of QEMU: the same as iasl reads.
 # shellcheck disable=SC2086
@@ -29,17 +32,25 @@ clang $flags $sanitize -O1 src/*.c tests/fake.c tests/show.c -o "$out/show"
 python3 -I tests/expected.py qemu "$out/qemu" "$out/iasl" "$out/show"
 
 # AML: what acpiexec evaluates, for the tables of QEMU and for our own.
-mkdir -p "$out/asl"
+mkdir -p "$out/asl/run"
 rm -f "$out"/exec/own-*
 for file in tests/asl/*.asl; do
     name=$(basename "$file" .asl)
-    iasl -ve -vw 6148 -p "$out/asl/$name" "$file" > "$out/asl/$name.txt" || { cat "$out/asl/$name.txt"; exit 1; }
+    asl "$file" "$out/asl/$name"
+    cp "$out/asl/$name.aml" "$out/asl/run/"
+done
+# These are only for running: code at the level of a table does what a reader cannot see.
+for file in tests/asl/run/*.asl; do
+    asl "$file" "$out/asl/run/$(basename "$file" .asl)"
 done
 # shellcheck disable=SC2086
 clang $flags $sanitize -O1 src/*.c tests/fake.c tests/aml.c -o "$out/aml"
+# shellcheck disable=SC2086
+clang $flags $sanitize -O1 src/*.c tests/fake.c tests/play.c -o "$out/play"
 for what in off names; do
     python3 -I tests/acpiexec.py "$what" "$out/aml" "$out/exec" "$out/qemu" "$out/asl"
 done
+python3 -I tests/acpiexec.py run "$out/play" "$out/exec" "$out/qemu" "$out/asl/run"
 "$out/aml" devices "$out/asl/roots.aml" | grep '^root' | diff tests/asl/roots.txt -
 
 # The same tables, broken. All counts are in build/tables/broken.txt.

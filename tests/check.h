@@ -37,5 +37,7 @@ void test_fadt(void);
 void test_others(void);
 void test_s5(void);
 void test_read(void);
+void test_values(void);
+void test_run(const char *path);
 
 #endif

@@ -14,7 +14,7 @@ static uint32_t eisa_id(const char *id) {
     return value >> 24 | (value >> 8 & 0xff00) | (value << 8 & 0xff0000) | value << 24;
 }
 
-static bool is_id(const struct aml_constant *value, const char *id) {
+bool names_is_id(const struct aml_constant *value, const char *id) {
     if (value->type == AML_NUMBER)
         return value->number == eisa_id(id);
     if (value->type != AML_STRING || value->length != 7)
@@ -35,13 +35,13 @@ static enum aml_known says(const struct aml_names *names, uint32_t device, const
     if (known != AML_CONSTANT && known != AML_RETURNS)
         return AML_NOT_THERE;
     if (value.type != AML_PACKAGE) {
-        found = is_id(&value, id);
+        found = names_is_id(&value, id);
     } else {
         /* A list of them. Every round goes on by at least one byte. */
         struct aml_code code = {.bytes = value.bytes, .end = value.length, .scope = names->list[name].parent};
         struct aml_constant element;
         while (!found && code_constant(names, &code, &element))
-            found = is_id(&element, id);
+            found = names_is_id(&element, id);
     }
     return !found ? AML_NOT_THERE : counts ? AML_CONSTANT : AML_HAS_TO_RUN;
 }

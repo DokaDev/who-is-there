@@ -22,7 +22,10 @@ void check_remarks(const char *file, int line, const char *function, const struc
                acpi_problem_text(remarks->list[i].problem));
 }
 
-int main(void) {
+/* The argument is tests/ends.asl as AML. */
+int main(int count, char **arguments) {
+    if (count != 2)
+        return 2;
     alarm(20); /* a loop without an end is a failure too */
     test_tables();
     test_madt();
@@ -30,6 +33,8 @@ int main(void) {
     test_others();
     test_s5();
     test_read();
+    test_values();
+    test_run(arguments[1]);
     printf("by hand: %u checks, %u failed\n", checks, failures);
     return failures != 0;
 }

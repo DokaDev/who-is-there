@@ -131,6 +131,9 @@ uint32_t names_find(const struct aml_names *names, uint32_t from, const struct a
 uint32_t names_add(struct aml_names *names, uint32_t from, const struct aml_path *path, enum aml_kind kind,
                    bool conditional, enum acpi_problem *problem);
 
+/* Whether a value of _HID or _CID, or an element of it, is the id. */
+bool names_is_id(const struct aml_constant *value, const char *id);
+
 /* The names in the list of a Field, an IndexField or a BankField. `like` has what is the same for all. */
 bool names_add_fields(struct aml_names *names, struct aml_code *list, const struct aml_name *like,
                       struct acpi_remarks *remarks);

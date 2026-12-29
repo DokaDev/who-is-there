@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # The first inputs for the fuzzer, out of the tables of QEMU and our own, which tests/run.sh has made:
-#   python3 -I tests/seeds.py tables|aml build/tables build/tables/seeds
+#   python3 -I tests/seeds.py tables|aml|run build/tables build/tables/seeds
 import pathlib
 import shutil
 import sys
@@ -36,7 +36,7 @@ def machines(tables):
 
 
 def aml(tables, own):
-    for path in [tables / "q35/DSDT", tables / "pc/DSDT", *sorted(own.glob("*.aml"))]:
+    for path in [tables / "q35/DSDT", tables / "pc/DSDT", *sorted(own.glob("*.aml")), own.parent / "ends.aml"]:
         code = path.read_bytes()[36:]
         # In pieces that are short enough. Where a piece begins in the middle of something, it is broken AML.
         for start in range(0, len(code), 3000):

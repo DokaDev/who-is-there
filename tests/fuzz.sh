@@ -1,18 +1,20 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Let the fuzzer look for inputs that break the library, 60 seconds or as many as are given: machines full of
-# tables, then AML, or only one of them. In the container, after tests/fetch.sh and tests/run.sh:
-#   ./dev tests/fuzz.sh [SECONDS] [tables|aml]
+# tables, then AML that is read, then AML that is run, or only one of them. In the container, after tests/fetch.sh
+# and tests/run.sh:
+#   ./dev tests/fuzz.sh [SECONDS] [tables|aml|run]
 # What it finds is written to build/tables/found. Its inputs stay in build/tables for the next run.
 set -eu
 cd "$(dirname "$0")/.."
 out=build/tables
 seconds=${1:-60}
-for what in ${2:-tables aml}; do
+for what in ${2:-tables aml run}; do
     case $what in
     tables) source=tests/fuzz.c corpus=$out/corpus seeds=$out/seeds ;;
     aml) source=tests/fuzz_aml.c corpus=$out/corpus-aml seeds=$out/seeds-aml ;;
-    *) echo "usage: tests/fuzz.sh [SECONDS] [tables|aml]"; exit 1 ;;
+    run) source=tests/fuzz_run.c corpus=$out/corpus-run seeds=$out/seeds-run ;;
+    *) echo "usage: tests/fuzz.sh [SECONDS] [tables|aml|run]"; exit 1 ;;
     esac
     mkdir -p "$corpus" "$out/found"
     clang -std=c23 -Wall -Wextra -Wconversion -Wshadow -Wvla -Werror -g -O2 -fsanitize=fuzzer,address,undefined \
