@@ -12,7 +12,8 @@
 #include "run.h"
 #include "values.h"
 
-/* The places of a call on the stack: 8 locals, 7 arguments, what it returns. */
+/* The places of a call on the stack: 8 locals, 7 arguments, what it returns. Until it returns there is its
+   number in the last one, as VALUE_CALL. */
 enum { ARGUMENT = 8, RESULT = 15, SLOTS = 16 };
 
 struct run {
@@ -83,10 +84,39 @@ static inline bool keep_top(struct run *run, uint32_t count) {
     return true;
 }
 
-/* What a reference leads to can be gone: the call is over whose local or name it was. What lies below the top
-   of the stack is always a value that can be used. */
-static inline bool is_there(const struct run *run, const struct value *value) {
-    return value->kind == VALUE_NAME ? value->object < run->names->count : value->object < top(run);
+static inline void begin_call(struct run *run, uint32_t names) {
+    *root(run, run->slots + RESULT) =
+        (struct value){.kind = VALUE_CALL, .object = names, .number = ++run->values->calls};
+}
+
+/* The number of the call that made a name, 0 if the name stays. That is the innermost one that began when the
+   name was not there yet. The places of the calls lie at multiples of SLOTS, with other values between them.
+ */
+static inline uint64_t made_by(const struct run *run, uint32_t name) {
+    for (uint32_t at = run->slots; name >= run->lasting; at -= SLOTS) {
+        const struct value *call = root(run, at + RESULT);
+        if (call->kind == VALUE_CALL && call->object <= name)
+            return call->number;
+    }
+    return 0;
+}
+
+static inline struct value reference_to(const struct run *run, uint32_t name) {
+    return (struct value){.kind = VALUE_NAME, .object = name, .number = made_by(run, name)};
+}
+
+/* What a reference leads to can be gone: the call is over whose local or name it was. Its place can be in use
+   again, by another call or by the same method. */
+static inline bool is_there(struct run *run, const struct value *value) {
+    bool there;
+    if (value->kind == VALUE_NAME) {
+        there = value->object < run->names->count && made_by(run, value->object) == value->number;
+    } else {
+        uint32_t last = value->object - (value->object - run->names->room) % SLOTS + RESULT;
+        there = last < top(run) && root(run, last)->kind == VALUE_CALL &&
+                root(run, last)->number == value->number;
+    }
+    return there || stop(run, AML_GONE);
 }
 
 static inline bool enter(struct run *run) {

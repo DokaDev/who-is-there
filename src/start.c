@@ -14,6 +14,7 @@ const char *aml_end_text(enum aml_end end) {
         [AML_NO_ROOM] = "not enough room",
         [AML_TOO_DEEP] = "nested too deep",
         [AML_TOO_LONG] = "too many steps",
+        [AML_GONE] = "what it refers to is gone",
     };
     return end < AML_ENDS ? texts[end] : "unknown";
 }
@@ -36,7 +37,7 @@ static struct run begin(struct aml_machine *machine) {
 /* Calls a method with numbers. What it returns is on top. A call that ended in the middle leaves nothing
    behind but what it had stored. */
 static bool call_with(struct run *run, uint32_t name, const uint64_t *arguments, uint32_t count) {
-    uint32_t names = run->names->count, at = top(run);
+    uint32_t at = top(run);
     for (uint32_t i = 0; i < count; i++)
         if (!push_number(run, arguments[i]))
             return false;
@@ -44,7 +45,6 @@ static bool call_with(struct run *run, uint32_t name, const uint64_t *arguments,
                 : count                                   ? stop(run, AML_WRONG)
                                                           : run_push_name(run, name);
     if (!done) {
-        run_forget(run, names);
         run->slots = run->names->room;
         run->depth = 0;
         drop_to(run, at);
@@ -109,12 +109,9 @@ static void connect_embedded(struct aml_machine *machine) {
         bool below = true, found = false;
         if (names->list[name].kind == AML_DEVICE) {
             struct run run = begin(machine);
-            uint32_t count = names->count;
             if (!run_says(&run, name, "_HID", "PNP0C09", &found) ||
-                (!found && !run_says(&run, name, "_CID", "PNP0C09", &found))) {
-                run_forget(&run, count);
+                (!found && !run_says(&run, name, "_CID", "PNP0C09", &found)))
                 machine->ignored[machine->end]++;
-            }
         }
         if (found) {
             uint64_t status = PRESENT;
@@ -201,6 +198,7 @@ enum aml_end aml_start(struct aml_machine *machine, const struct acpi_table *tab
         for (uint32_t k = 0; k < SLOTS; k++) /* the reference lets a table have locals too */
             if (!push(&run, (struct value){.kind = VALUE_NONE}))
                 return machine->end;
+        begin_call(&run, 0);
         struct aml_code code = {.bytes = tables[i].bytes, .at = 36, .end = tables[i].length, .table = i};
         enum flow flow = code.end < code.at ? FLOW_BREAK : run_block(&run, &code);
         if (flow == FLOW_BREAK || flow == FLOW_CONTINUE)
@@ -234,9 +232,14 @@ static bool give(struct aml_machine *machine, const struct value *value, struct 
     *result = (struct aml_result){.type = AML_NUMBER, .number = value->number, .name = AML_NONE};
     if (value->kind == VALUE_NUMBER)
         return true;
+    /* No call is running any more, so only what stays is there. */
+    if (value->kind == VALUE_SLOT || (value->kind == VALUE_NAME && value->number != 0)) {
+        machine->end = AML_GONE;
+        return false;
+    }
     if (value->kind == VALUE_NAME) {
         result->name = value->object;
-        return value->object < machine->names->count;
+        return true;
     }
     if (!is_data(value->kind))
         return false;

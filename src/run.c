@@ -294,7 +294,8 @@ enum flow run_block(struct run *run, struct aml_code *code) {
         enum aml_end end = run->machine->end;
         if (!loading || end == AML_NO_ROOM || end == AML_TOO_DEEP || end == AML_TOO_LONG)
             break;
-        /* While a table is loaded, the next term is tried, as the reference does. */
+        /* While a table is loaded, the next term is tried, as the reference does. But the reference gives up
+           the whole table if it was a method that failed, which happens on none of 662 real machines. */
         struct code_fault fault = {ACPI_PROBLEMS, 0};
         code->at = start;
         if (!code_skip(run->names, code, 0, &fault))
@@ -377,6 +378,7 @@ bool run_call(struct run *run, uint32_t name, uint32_t count) {
             return false;
     }
     run->slots = new;
+    begin_call(run, names);
     run->loading = false;
     run->lasting = lasting < names ? lasting : names;
     struct aml_code code = {.bytes = run->names->tables[method->table].bytes,
@@ -385,15 +387,17 @@ bool run_call(struct run *run, uint32_t name, uint32_t count) {
                             .table = method->table,
                             .scope = name};
     enum flow flow = run_block(run, &code);
+    run->slots = slots;
+    run->loading = loading;
+    run->lasting = lasting;
+    run_forget(run, names);
     if (flow == FLOW_BREAK || flow == FLOW_CONTINUE)
         return stop(run, AML_WRONG);
     if (flow == FLOW_STOP)
         return false;
     struct value result = *root(run, new + RESULT);
-    run->slots = slots;
-    run->loading = loading;
-    run->lasting = lasting;
-    run_forget(run, names);
+    if (result.kind == VALUE_CALL)
+        result = (struct value){.kind = VALUE_NONE};
     run->depth--;
     drop_to(run, base);
     if (!push(run, result))

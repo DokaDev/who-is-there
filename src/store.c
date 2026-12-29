@@ -22,7 +22,7 @@ bool run_push_name(struct run *run, uint32_t name) {
     case AML_METHOD:
         return run_call(run, name, 0);
     default:
-        return push(run, (struct value){.kind = VALUE_NAME, .object = name});
+        return push(run, reference_to(run, name));
     }
 }
 
@@ -32,13 +32,11 @@ bool run_follow(struct run *run, uint32_t at) {
     uint32_t count = top(run);
     switch (value.kind) {
     case VALUE_NAME:
-        if (!run_push_name(run, value.object))
+        if (!is_there(run, &value) || !run_push_name(run, value.object))
             return false;
         break;
     case VALUE_SLOT:
-        if (!is_there(run, &value))
-            return stop(run, AML_NO_VALUE);
-        if (!push(run, *root(run, value.object)))
+        if (!is_there(run, &value) || !push(run, *root(run, value.object)))
             return false;
         break;
     case VALUE_ELEMENT: {
@@ -119,17 +117,18 @@ bool run_store(struct run *run, uint32_t from, uint32_t to) {
     case VALUE_NONE:
         return true;
     case VALUE_NAME:
-        return store_in_name(run, from, target.object);
+        return is_there(run, &target) && store_in_name(run, from, target.object);
     case VALUE_SLOT: {
         if (!is_there(run, &target))
-            return stop(run, AML_NO_VALUE);
+            return false;
         const struct value *held = root(run, target.object);
         bool argument = (target.object - run->slots) % SLOTS >= ARGUMENT;
         if (argument &&
             (held->kind == VALUE_NAME || held->kind == VALUE_ELEMENT || held->kind == VALUE_SLOT)) {
             struct value behind = *held;
-            if (behind.kind == VALUE_NAME && is_there(run, &behind) &&
-                run->names->list[behind.object].kind == AML_VALUE) {
+            if (behind.kind == VALUE_NAME && !is_there(run, &behind))
+                return false;
+            if (behind.kind == VALUE_NAME && run->names->list[behind.object].kind == AML_VALUE) {
                 /* Through a reference in an argument nothing is converted. */
                 if (!run_copy(run, from))
                     return false;

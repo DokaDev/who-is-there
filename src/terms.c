@@ -20,7 +20,10 @@ static bool reference(struct run *run, struct aml_code *code, char letter) {
     if (next >= 0x60 && next <= 0x6e) {
         uint32_t slot;
         code->at++;
-        return slot_of(run, next, &slot) && push(run, (struct value){.kind = VALUE_SLOT, .object = slot});
+        return slot_of(run, next, &slot) &&
+               push(run, (struct value){.kind = VALUE_SLOT,
+                                        .object = slot,
+                                        .number = root(run, run->slots + RESULT)->number});
     }
     if (next == CODE_EXTENDED && code->end - code->at >= 2 && code->bytes[code->at + 1] == 0x31) {
         code->at += 2; /* Debug: what is stored there goes nowhere */
@@ -39,7 +42,7 @@ static bool reference(struct run *run, struct aml_code *code, char letter) {
         *code = before;
         return run_term(run, code);
     }
-    return push(run, (struct value){.kind = VALUE_NAME, .object = name});
+    return push(run, reference_to(run, name));
 }
 
 /* A name in a package is not called. If it has a value, that is taken; if it is not there, the element is
@@ -56,7 +59,7 @@ static bool push_element(struct run *run, uint32_t scope, const struct aml_path 
     if (kind == AML_VALUE ? root(run, name)->kind != VALUE_NONE
                           : kind >= AML_FIELD && kind <= AML_BUFFER_FIELD)
         return run_push_name(run, name);
-    return push(run, (struct value){.kind = VALUE_NAME, .object = name});
+    return push(run, reference_to(run, name));
 }
 
 /* Looks for the names in the package at `at` that were left open, also in the packages in it. Each is taken
@@ -158,7 +161,7 @@ static bool index_of(struct run *run, uint32_t at) {
 }
 
 /* What ObjectType says, as the reference numbers it. */
-static uint64_t type_of(const struct run *run, struct value value) {
+static bool push_type(struct run *run, struct value value) {
     static const uint8_t kinds[AML_KINDS] = {
         [AML_DEVICE] = 6,     [AML_PROCESSOR] = 12, [AML_POWER] = 11, [AML_THERMAL] = 13,
         [AML_METHOD] = 8,     [AML_REGION] = 10,    [AML_FIELD] = 5,  [AML_INDEX_FIELD] = 5,
@@ -166,15 +169,15 @@ static uint64_t type_of(const struct run *run, struct value value) {
     /* A reference in a reference is followed as often as there are places on the stack. */
     for (uint32_t i = 0; i < top(run); i++) {
         if ((value.kind == VALUE_NAME || value.kind == VALUE_SLOT) && !is_there(run, &value))
-            return 0;
+            return false;
         if (value.kind == VALUE_NAME && run->names->list[value.object].kind != AML_VALUE)
-            return kinds[run->names->list[value.object].kind];
+            return push_number(run, kinds[run->names->list[value.object].kind]);
         if (value.kind == VALUE_NAME || value.kind == VALUE_SLOT) {
             value = *root(run, value.object);
         } else if (value.kind == VALUE_ELEMENT) {
             struct value object = {.kind = value.of, .object = value.object};
             if (value.of != VALUE_PACKAGE)
-                return 14;
+                return push_number(run, 14);
             value = values_element(run->values, &object, value.number);
         } else {
             break;
@@ -182,7 +185,7 @@ static uint64_t type_of(const struct run *run, struct value value) {
     }
     static const uint8_t types[] = {
         [VALUE_NONE] = 0, [VALUE_NUMBER] = 1, [VALUE_STRING] = 2, [VALUE_BUFFER] = 3, [VALUE_PACKAGE] = 4};
-    return value.kind < sizeof types ? types[value.kind] : 0;
+    return push_number(run, value.kind < sizeof types ? types[value.kind] : 0);
 }
 
 static uint64_t to_bcd(uint64_t number) {
@@ -261,7 +264,7 @@ static bool operate(struct run *run, uint16_t opcode, uint32_t at, uint32_t scop
         if (!push(run, *root(run, at)) || !run_copy(run, count))
             return false;
         if ((to.kind == VALUE_NAME || to.kind == VALUE_SLOT) && !is_there(run, &to))
-            return stop(run, AML_NO_NAME);
+            return false;
         if (to.kind == VALUE_NAME && run->names->list[to.object].kind != AML_VALUE)
             return stop(run, AML_UNKNOWN);
         if (to.kind != VALUE_NAME && to.kind != VALUE_SLOT)
@@ -335,8 +338,9 @@ static bool operate(struct run *run, uint16_t opcode, uint32_t at, uint32_t scop
             return false;
         while (root(run, count)->kind == VALUE_NAME || root(run, count)->kind == VALUE_ELEMENT) {
             struct value value = *root(run, count);
-            if (value.kind == VALUE_NAME && is_there(run, &value) &&
-                run->names->list[value.object].kind != AML_VALUE)
+            if (value.kind == VALUE_NAME && !is_there(run, &value))
+                return false;
+            if (value.kind == VALUE_NAME && run->names->list[value.object].kind != AML_VALUE)
                 return stop(run, AML_WRONG);
             if (!spend(run) || !run_follow(run, count))
                 return false;
@@ -346,7 +350,7 @@ static bool operate(struct run *run, uint16_t opcode, uint32_t at, uint32_t scop
         result = size_of(run, count);
         return push_number(run, result);
     case 0x8e: /* ObjectType */
-        return push_number(run, type_of(run, *root(run, at)));
+        return push_type(run, *root(run, at));
     case 0x88:
         return index_of(run, at) && run_store_result(run, at + 2);
     case 0x9e:
@@ -401,8 +405,9 @@ static bool operate(struct run *run, uint16_t opcode, uint32_t at, uint32_t scop
     case 0x5b25:
     case 0x5b26: {
         struct value name = *root(run, at);
-        if (name.kind != VALUE_NAME || !is_there(run, &name) ||
-            run->names->list[name.object].kind != AML_EVENT)
+        if (name.kind == VALUE_NAME && !is_there(run, &name))
+            return false;
+        if (name.kind != VALUE_NAME || run->names->list[name.object].kind != AML_EVENT)
             return stop(run, AML_WRONG);
         struct value *event = root(run, name.object);
         if (opcode != 0x5b25) {
@@ -448,8 +453,7 @@ static bool cond_ref_of(struct run *run, struct aml_code *code) {
         if (!code_path(code, &path))
             return stop(run, AML_WRONG);
         uint32_t name = names_find(run->names, code->scope, &path);
-        struct value value = {.kind = name == AML_NONE ? VALUE_NONE : VALUE_NAME, .object = name};
-        if (!push(run, value))
+        if (!push(run, name == AML_NONE ? (struct value){.kind = VALUE_NONE} : reference_to(run, name)))
             return false;
     } else if (!reference(run, code, 'r')) {
         return false;

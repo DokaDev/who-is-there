@@ -105,7 +105,12 @@ static void test_ends(void) {
     CHECK(ends("\\FILL", AML_NO_ROOM) && ends("\\HUGE", AML_NO_ROOM));
     CHECK(ends("\\EVER", AML_TOO_LONG));
     CHECK(ends("\\SEL2", AML_TOO_LONG));
-    CHECK(ends("\\GON2", AML_NO_VALUE));
+    CHECK(ends("\\GON1", AML_GONE) && ends("\\GON2", AML_GONE) && ends("\\GON3", AML_GONE) &&
+          ends("\\GON4", AML_GONE) && ends("\\GON5", AML_GONE) && ends("\\GON6", AML_GONE) &&
+          ends("\\GON7", AML_GONE) && ends("\\GON8", AML_GONE) && ends("\\GON9", AML_GONE));
+    CHECK(gives("\\KEE1", 5) && ends("\\KEE2", AML_GONE) && ends("\\KEE3", AML_GONE));
+    CHECK(!call("\\KEEP") && machine.end == AML_GONE && !call("\\GNAM") && machine.end == AML_GONE &&
+          !call("\\GRE0") && machine.end == AML_GONE);
     CHECK(gives("\\RNGS", 2) && gives("\\MOVE", 1));
     accesses = 0;
     CHECK(ends("\\WLON", AML_TOO_LONG) && accesses > 90000 && accesses <= 100000);
@@ -234,6 +239,16 @@ static void test_code(void) {
                 1));
     CHECK(machine.ignored[AML_NO_NAME] == 1 && gives("\\AAAA", 1) && gives("\\FLD0", 1));
     CHECK(!call("\\DEV0.METH") && machine.end == AML_NO_VALUE);
+
+    /* A table calls a method that makes names and then fails: they go. What the table makes after that stays,
+       and so does a reference to it. */
+    CHECK(START(0x14, 24, N('M', 'E', 'T', 'H'), 0, 0x08, N('T', 'E', 'M', 'P'), 1, 0x08, 0x5c,
+                N('O', 'U', 'T', 'S'), 0x0a, 2, 0x85, 1, 0, 0, /* to 61 */
+                N('M', 'E', 'T', 'H'), 0x08, N('N', 'U', 'M', 'B'), 0x0a, 5, 0x08, N('K', 'E', 'E', 'P'), 1,
+                0x9d, 0x71, N('N', 'U', 'M', 'B'), N('K', 'E', 'E', 'P')));
+    CHECK(machine.ignored[AML_WRONG] == 1 && aml_find(&names, 0, "\\OUTS") == AML_NONE &&
+          aml_find(&names, 0, "\\METH.TEMP") == AML_NONE);
+    CHECK(gives("\\NUMB", 5) && call("\\KEEP") && result.name == aml_find(&names, 0, "\\NUMB"));
 
     /* Name (COPY, BUFF) makes another buffer: a store in it does not change the first one. */
     CHECK(START(0x08, N('B', 'U', 'F', 'F'), 0x11, 5, 0x0a, 2, 1, 2, 0x08, N('C', 'O', 'P', 'Y'),

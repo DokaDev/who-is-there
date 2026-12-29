@@ -21,8 +21,28 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "ENDS", 1)
     Method (SELF) { Local0 = 1 CopyObject (RefOf (Local0), Local0) Return (SizeOf (Local0)) }
     Name (LOST, 1)
     Method (SEL2) { CopyObject (RefOf (LOST), LOST) Return (SizeOf (LOST)) }
-    Method (GREF) { Local7 = 5 Return (RefOf (Local7)) }
-    Method (GON2) { Return (DerefOf (GREF ())) }
+    /* Then the place of the local is not used, or used again: by the 1 of the sum, or by the same method. */
+    Method (GREF, 1) { Local7 = Arg0 Return (RefOf (Local7)) }
+    Method (GON1) { Return (DerefOf (GREF (5))) }
+    Method (GRE0) { Local0 = 5 Return (RefOf (Local0)) }
+    Method (GON2) { Return (1 + DerefOf (GRE0 ())) }
+    Method (GRE2, 2) { Local0 = 6 If (Arg0) { Return (DerefOf (Arg1)) } Return (RefOf (Local0)) }
+    Method (GON3) { Local1 = GRE2 (0, 0) Return (GRE2 (1, Local1)) }
+    Method (GON4) { Local1 = GRE0 () Return (ObjectType (Local1)) }
+    /* A name of a call that is over. Its place is used by another name, or by the same one again. */
+    Method (GNAM, 0, Serialized) { Name (ABCD, 5) Return (RefOf (ABCD)) }
+    Method (GON5) { Return (DerefOf (GNAM ())) }
+    Method (GON6, 0, Serialized) { Local0 = GNAM () Name (WXYZ, 7) Return (DerefOf (Local0)) }
+    Method (GNA2, 2, Serialized) { Name (ABCD, 5) If (Arg0) { Return (DerefOf (Arg1)) } Return (RefOf (ABCD)) }
+    Method (GON7) { Local0 = GNA2 (0, 0) Return (GNA2 (1, Local0)) }
+    Method (PUT9, 1) { Arg0 = 9 }
+    Method (GON8, 0, Serialized) { Local0 = GNAM () Name (WXYZ, 7) PUT9 (Local0) Return (WXYZ) }
+    Method (GON9, 0, Serialized) { Local0 = GNAM () Name (WXYZ, 7) Return (SizeOf (Local0)) }
+    /* Kept in a name from one call of the user of the library to the next. */
+    Name (KEEP, 1)
+    Method (KEE1, 0, Serialized) { Name (ABCD, 5) CopyObject (RefOf (ABCD), KEEP) Return (DerefOf (KEEP)) }
+    Method (KEE2, 0, Serialized) { Name (WXYZ, 7) Return (DerefOf (KEEP)) }
+    Method (KEE3, 0, Serialized) { Name (WXYZ, 7) Local0 = RefOf (KEEP) DerefOf (Local0) = 9 Return (WXYZ) }
     Name (RING, Package () { 5, RING })
     Method (RNGS) { Return (SizeOf (RING)) }
     /* What is stored in a package is copied first, and that can move the package. */

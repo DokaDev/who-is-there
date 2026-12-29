@@ -14,12 +14,15 @@ enum value_kind {
     VALUE_STRING, /* `object` has the bytes, without a 0 at the end */
     VALUE_BUFFER,
     VALUE_PACKAGE, /* `object` has values */
-    VALUE_NAME,    /* a reference to the name `object` */
-    VALUE_SLOT,    /* a reference to a local or an argument: `object` is its place on the stack */
+    /* References, to the name `object` and to a local or an argument, with its place on the stack in
+       `object`. `number` is that of the call whose name or local it is, 0 for a name that stays. */
+    VALUE_NAME,
+    VALUE_SLOT,
     VALUE_ELEMENT, /* a reference to the element `number` of `object` */
     VALUE_PATH,    /* in a package: a name that is looked for later, from the place `object`. `number` is the
                       table << 32 | the offset of the name in it */
     VALUE_SAME,    /* in a package: the number or the string that the name `object` has now */
+    VALUE_CALL,    /* a call that is running: its `number`, and how many names were there before, `object` */
 };
 
 struct value {
@@ -37,9 +40,10 @@ struct values {
     uint32_t root_count; /* in use */
     uint32_t root_room;
     uint8_t *room;
-    uint32_t half; /* bytes in each half */
-    uint32_t used; /* in the half that is in use */
-    bool second;   /* which one that is */
+    uint32_t half;  /* bytes in each half */
+    uint32_t used;  /* in the half that is in use */
+    bool second;    /* which one that is */
+    uint64_t calls; /* so far, for their numbers: none of them comes twice */
 };
 
 /* Takes the room, which has to be aligned to 8. False if it is too small for the roots. */

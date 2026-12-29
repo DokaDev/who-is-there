@@ -142,6 +142,12 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "VALUES", 1)
     Method (R015) { NUMB = 1 Local0 = RefOf (NUMB) Local1 = 1 + SETT (RefOf (Local0)) Return (Local0) }
     Method (R016) { Return (NUMB) }
 
+    /* A name that a method made, while the method still runs: from a call in a call that has names of its own. */
+    Method (SETU, 1, Serialized) { Name (OWN0, 1) SETT (Arg0) Return (OWN0) }
+    Method (R017, 0, Serialized) { Name (MADE, 5) Local0 = SETU (RefOf (MADE)) Return (MADE) }
+    Method (GETT, 2) { If (Arg1) { Return (GETT (Arg0, Arg1 - 1)) } Return (DerefOf (Arg0)) }
+    Method (R018, 0, Serialized) { Name (MADE, 5) Local3 = 6 Return (GETT (RefOf (MADE), 3) | (GETT (RefOf (Local3), 3) << 4)) }
+
     /* Calls and what goes on around them. */
     Method (ADDS, 3) { Return (Arg0 + Arg1 * Arg2) }
     Method (P000) { Return (ADDS (1, ADDS (2, 3, 4), 5)) }

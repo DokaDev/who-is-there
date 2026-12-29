@@ -48,6 +48,7 @@ enum aml_end {
     AML_NO_ROOM,     /* the room for values or names was not enough */
     AML_TOO_DEEP,    /* calls, blocks and terms in each other: more than AML_DEEPEST_RUN */
     AML_TOO_LONG,    /* more steps than the caller allows */
+    AML_GONE,        /* a reference to a local, an argument or a name of a call that is over */
     AML_ENDS
 };
 
@@ -98,7 +99,8 @@ enum aml_end aml_start(struct aml_machine *machine, const struct acpi_table *tab
 bool aml_run(struct aml_machine *machine, uint32_t name, const uint64_t *arguments, uint32_t count,
              struct aml_result *result);
 
-/* An element of a package that aml_run gave. False if there is no such element or nothing in it. */
+/* An element of a package that aml_run gave. False if there is no such element or nothing in it, or if it
+   refers to something that is gone: `end` is AML_GONE then. */
 bool aml_element(struct aml_machine *machine, const struct aml_result *package, uint32_t index,
                  struct aml_result *result);
 
