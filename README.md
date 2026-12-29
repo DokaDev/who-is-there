@@ -93,7 +93,7 @@ Off, with the registers of the FADT and the value of `_S5_`, looked for by its n
 
 The value was looked for in the tables of 662 real machines, too ([real-tables.md](docs/real-tables.md)). To look for the name in all tables gives the value that the reference implementation evaluates on all of them. Only in the DSDT, it is missing on 3. Seven different pairs of values occur, so a kernel cannot carry a fixed one.
 
-Mistakes put into the kernel on purpose ([mistakes.md](docs/mistakes.md)): of 87 the comparison with QEMU notices 67, the other 20 change nothing that could be seen there.
+Mistakes put into the kernel on purpose ([mistakes.md](docs/mistakes.md)): of 120 the comparison with QEMU notices 97, the other 23 change nothing that could be seen there.
 
 Broken tables, 225,256 cases, every one compared with what was read before the change ([broken-tables.md](docs/broken-tables.md)):
 
@@ -122,7 +122,7 @@ make boot                  # the kernel in QEMU
 tools/boot.sh tcg          # the same without KVM
 make fuzz                  # random input for the library, two minutes
 make compare               # the machines, compared with what QEMU says, some minutes
-make mistakes              # mistakes put into the kernel one at a time, without KVM, about 20 minutes
+make mistakes              # mistakes put into the kernel one at a time, without KVM, about 25 minutes
 make times                 # how long each way takes, about two minutes
 make sizes                 # how much code each way needs
 ```
