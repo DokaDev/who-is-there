@@ -79,6 +79,15 @@ static bool is_mapped(uint32_t kind) {
     }
 }
 
+bool physical_has_memory(uint64_t address, uint64_t size) {
+    for (uint64_t i = 0; i < boot->memmap_count; i++) {
+        const struct memory_region *r = region(i);
+        if (is_mapped(r->kind) && r->base < address + size && address < r->base + r->length)
+            return true;
+    }
+    return false;
+}
+
 static const uint8_t *view(void *, uint64_t address, uint64_t size) {
     if (size == 0 || address + size < address)
         return nullptr;

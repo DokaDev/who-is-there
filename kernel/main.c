@@ -3,9 +3,11 @@
 #include "clock.h"
 #include "cpu.h"
 #include "exceptions.h"
+#include "firmware.h"
 #include "order.h"
 #include "physical.h"
 #include "print.h"
+#include "report.h"
 #include "serial.h"
 
 [[noreturn]] void kernel_main(const struct boot_info *info);
@@ -52,6 +54,11 @@ void kernel_main(const struct boot_info *info) {
         volatile bool never = false;
         run_over(&never, 0);
     }
+
+    firmware_read(info->rsdp_addr);
+    report_ask();
+    report_pci();
+    report_ask();
 
     print("end\n");
     leave(true);
