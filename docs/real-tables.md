@@ -6,7 +6,7 @@ For 662 machines the bytes of all tables are there. For the other 123 the tables
 
 What cannot be seen in this collection:
 
-- A wrong length of a table: the program that made the dumps copies as many bytes as the table says.
+- A wrong length of a table: `acpidump`, which such dumps are made with, copies as many bytes as the table says.
 - For most machines, which tables the root table names and in which order. 52 have an RSDP.
 - Tables with licence data of the machine are left out on purpose.
 
@@ -30,9 +30,9 @@ None in the tables that say something about CPUs, PCI or switching off, and none
 
 ## CPUs
 
-- 408 of 785 machines have more entries for CPUs in the MADT than CPUs that are enabled. The most: 96 enabled, 224 entries.
+- 408 of 785 machines have more entries for CPUs in the MADT than CPUs that are enabled. The most entries are 224, on two machines, with 96 and with 40 enabled.
 - In none of them is an entry marked as "can be enabled later".
-- 241 have gaps between the numbers of their enabled CPUs, 24 have no CPU with the number 0. The highest number is 231.
+- On 241 the numbers of the enabled CPUs do not go from 0 up without a gap: 221 have a gap between the lowest and the highest, the other 20 only start higher. 24 have no CPU with the number 0. The highest number is 231.
 - 9 have only entries of the new form with numbers of 32 bits, 5 have both forms. No CPU is enabled in both.
 - 5 machines have two MADTs. The counts here are from the first one.
 - 161 entries on 7 machines have a type that the library does not know: 127 on 6 of them, 255 on one.
@@ -48,7 +48,7 @@ So a kernel that counts entries is wrong on about half of these machines, and on
 - 32 FADTs are shorter than their version has to be.
 - 15 FADTs name two different addresses for the FACS. None names two for the DSDT.
 - 3 machines have the reset register at 0xcf9 in memory. It is a port. 2 of them say that it can be used for a reset (2BCF481E15A0, E4A738095425). The width of the register is 0 in all three. Whether something is written into ordinary memory there depends on the kernel: two of those that were read do it, three write nothing because of the width ([existing-kernels.md](existing-kernels.md)). The library remarks every register in memory below 1 MiB, and the kernel here refuses it. Tried in QEMU with the port 0xcf9 said to be in memory: nothing is written, and the kernel says why.
-- 8 machines have the registers of the reduced form in place of PM1, all with version 5 of the FADT. 7 of them have the one for sleep at port 0x405, one names none.
+- 8 machines have the flag for the reduced form, all with version 5 of the FADT. 7 of them name the register for sleep at port 0x405, one names none. 4 of the 7 name PM1a as well, at port 0x404.
 
 ## The value for switching off
 
@@ -95,7 +95,7 @@ The library goes through the DSDT and the SSDTs of a machine and lists every nam
 | listed there with nothing behind them, all on AFB9F54446BF | 48 |
 | only in the list of the library | 836 |
 
-- The 739 other values, marked or not, have four causes. For 677 code outside of methods stores something while the tables are loaded: without these stores all 677 are the same. 45, all on 8F8267FBEFAB, are fields that are declared twice: `acpiexec` takes the last one, by a [switch](https://github.com/acpica/acpica/blob/master/source/components/dispatcher/dsfield.c) that is only set when `acpiexec` is built, the library takes the first. For 14 the declaration below the `If` counts. 3 are fields that go over the end of their buffer.
+- The 739 other values, marked or not, have four causes. For 677 code outside of methods stores something while the tables are loaded: without these stores all 677 are the same. 45, all on 8F8267FBEFAB, are fields that are declared twice: `acpiexec` takes the last one, by a [switch](https://github.com/acpica/acpica/blob/R2025_04_04/source/components/dispatcher/dsfield.c#L799-L801) that is only set when `acpiexec` is built, the library takes the first. For 14 the declaration below the `If` counts. 3 are fields that go over the end of their buffer.
 - 48 stores are in a method that is called while loading. The library cannot see these and does not mark them.
 - Of the 1,351 all but 27 are `\_REV` and `\_OS_`, which are in no table.
 - Of the 136, 130 are in another place in the other list, and so are 130 of the 836. In these 15 machines `acpiexec` had stopped at an error before. 702 more of the 836 are in 5 machines where it gave up a table, 4 where it did not take one.
