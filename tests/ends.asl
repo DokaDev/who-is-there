@@ -32,7 +32,12 @@ DefinitionBlock ("", "DSDT", 2, "WHO", "ENDS", 1)
     Field (SMBR, BufferAcc, NoLock, Preserve) { AccessAs (BufferAcc, AttribByte), SMBF, 8 }
     Method (WLOW) { LOWR = 5 }
     Method (WONE) { ONEF = 5 }
+    OperationRegion (LARG, SystemMemory, 0x100000, 0x2000000)
+    Field (LARG, ByteAcc, NoLock, Preserve) { LONG, 0x8000000 }
+    Method (WLON) { LONG = 1 }
     Method (WIDX) { IDXF = 0x1234 }
+
+    Method (_S5, 0, Serialized) { Name (PAIR, Package () { 0, 6 }) PAIR [0] = DATA Return (PAIR) }
 
     Device (PCI0)
     {

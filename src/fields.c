@@ -102,10 +102,13 @@ static bool pci_address(struct run *run, uint32_t place, uint64_t *address) {
     return true;
 }
 
-/* One access to a region, or to the two registers of an index field. */
+/* One access to a region, or to the two registers of an index field. It costs a step: 4 bytes in a table are
+   enough for a field of 2^28 bits. */
 static bool access(struct run *run, uint32_t name, uint64_t offset, uint32_t width, uint64_t *value,
                    bool write) {
     const struct aml_name *field = &run->names->list[name];
+    if (!spend(run))
+        return false;
     if (field->kind == AML_INDEX_FIELD) {
         uint32_t count = top(run);
         if (!push_number(run, offset) || !run_write_field(run, field->target, count))
@@ -168,7 +171,7 @@ static bool has_place(struct run *run, uint32_t name) {
     return there || stop(run, AML_NO_VALUE);
 }
 
-/* Every round of the loops takes at least 8 bits of the field, whose length was read from the table. */
+/* Every round of the loops is an access that costs a step, or takes 8 bits of a buffer. */
 bool run_read_field(struct run *run, uint32_t name) {
     const struct aml_name *field = &run->names->list[name];
     uint32_t width = width_of(field);

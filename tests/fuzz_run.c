@@ -17,7 +17,9 @@ static uint8_t registers[256];
 static bool read_one(void *context, uint8_t space, uint64_t address, uint32_t bits, uint64_t *value) {
     (void)context;
     *value = 0;
-    if (space == 0xff || (bits != 8 && bits != 16 && bits != 32 && bits != 64))
+    if (bits != 8 && bits != 16 && bits != 32 && bits != 64)
+        abort();
+    if (space == 0xff)
         return false;
     for (uint32_t i = 0; i < bits / 8; i++)
         *value |= (uint64_t)registers[(address + i) % sizeof registers] << 8 * i;
@@ -26,8 +28,10 @@ static bool read_one(void *context, uint8_t space, uint64_t address, uint32_t bi
 
 static bool write_one(void *context, uint8_t space, uint64_t address, uint32_t bits, uint64_t value) {
     (void)context;
-    if (space == 0xff || (bits != 8 && bits != 16 && bits != 32 && bits != 64))
+    if (bits != 8 && bits != 16 && bits != 32 && bits != 64)
         abort();
+    if (space == 0xff)
+        return false;
     for (uint32_t i = 0; i < bits / 8; i++)
         registers[(address + i) % sizeof registers] = (uint8_t)(value >> 8 * i);
     return true;

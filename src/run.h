@@ -58,7 +58,8 @@ const char *aml_end_text(enum aml_end end);
 struct aml_machine {
     struct aml_names *names; /* begun anew by aml_start. Needs some room left: methods declare names too */
     struct aml_registers registers;
-    /* The most terms that one call may run. One can take as long as copying what is in use of `room`. */
+    /* The most terms and accesses to registers together that one call may run. A term can take as long as
+       copying what is in use of `room`. */
     uint64_t steps;
     /* For values, from the caller, aligned to 8: 16 bytes for each name that there is room for, and more. */
     uint8_t *room;
@@ -98,5 +99,9 @@ bool aml_run(struct aml_machine *machine, uint32_t name, const uint64_t *argumen
 /* An element of a package that aml_run gave. False if there is no such element or nothing in it. */
 bool aml_element(struct aml_machine *machine, const struct aml_result *package, uint32_t index,
                  struct aml_result *result);
+
+/* The value for "off" from \\_S5_, whatever has to be run for it. False if there is none; the reason is in
+   the machine if a call ended. */
+bool acpi_off_by_running(struct aml_machine *machine, struct acpi_off *off);
 
 #endif

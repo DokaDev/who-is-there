@@ -1,10 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Runs the AML of a machine with registers that are played as acpiexec plays them:
-     play all MACHINE...       how the start ended; then, after _STA has been called for the devices once
-   more, as acpiexec does it, the value of every name, and what a few names say for every device play every
-   MACHINE...     the same, with what every method without arguments returns play run MACHINE PATH...  what
-   each of the paths gives, after the start play size MACHINE...      how much stack and room `all` needs Each
-   MACHINE is its DSDT, then its SSDTs, with commas between the files. */
+     play all MACHINE...       how the start ended; then the value of every name, and what a few names say for
+                               every device. Before that _STA is asked once more, as acpiexec does it
+     play every MACHINE...     the same, with what every method without arguments returns
+     play run MACHINE PATH...  what each of the paths gives, after the start
+     play off MACHINE...       the value for switching off, in the form of aml.c
+     play broken MACHINE...    what becomes of the start and of that value if one byte of the code is changed:
+                               every byte, to 0, to 0xff, by 1 and by 0x80
+     play size MACHINE...      how much stack and room `all` needs
+   Each MACHINE is its DSDT, then its SSDTs, with commas between the files. */
 
 #define _XOPEN_SOURCE 700
 #include "../src/run.h"
@@ -219,6 +223,69 @@ static void ask_all(struct machine *machine, bool every) {
     }
 }
 
+static void show_off(struct machine *machine, const char *text) {
+    struct acpi_off off;
+    printf("%s\trun\t", text);
+    if (acpi_off_by_running(&machine->run, &off))
+        printf("%u %u\t%" PRIu32 "\n", off.pm1a, off.pm1b, off.offset);
+    else
+        printf("nothing\t%s\n", aml_end_text(machine->run.end));
+}
+
+static struct aml_name list[MOST_NAMES];
+static uint8_t *room;
+
+static void prepare(struct machine *machine, uint64_t steps, uint32_t names, uint32_t size) {
+    memset(cells, 0, sizeof cells);
+    cell_count = 0;
+    machine->names = (struct aml_names){.list = list, .room = names};
+    machine->run = (struct aml_machine){
+        .names = &machine->names,
+        .registers = {read_register, write_register, wait_for, timer, NULL, spaces, sizeof spaces},
+        .steps = steps,
+        .room = room,
+        .room_size = size};
+}
+
+/* The checksum is not looked at: it would show every one of these changes. */
+static void show_broken(struct machine *machine, const char *text) {
+    enum { SAME, NOTHING, ANOTHER, OUTCOMES };
+    static const char *const names[] = {"the same", "nothing", "another value"};
+    uint32_t outcomes[OUTCOMES] = {0}, ends[AML_ENDS] = {0}, ignored[AML_ENDS], cases = 0, silent = 0;
+    struct acpi_off right = {0}, off;
+    prepare(machine, 100000, 4096, 1 << 20);
+    aml_start(&machine->run, machine->tables, machine->count);
+    memcpy(ignored, machine->run.ignored, sizeof ignored);
+    bool there = acpi_off_by_running(&machine->run, &right);
+    for (uint32_t at = 36; there && at < machine->tables[0].length; at++) {
+        uint8_t *byte = (uint8_t *)(uintptr_t)machine->tables[0].bytes + at;
+        const uint8_t old = *byte, changed[] = {0, 0xff, (uint8_t)(old + 1), old ^ 0x80};
+        for (uint32_t i = 0; i < sizeof changed; i++) {
+            if (changed[i] == old)
+                continue;
+            *byte = changed[i];
+            prepare(machine, 100000, 4096, 1 << 20);
+            enum aml_end end = aml_start(&machine->run, machine->tables, machine->count);
+            bool noticed = end != AML_DONE || memcmp(ignored, machine->run.ignored, sizeof ignored) != 0;
+            int outcome = NOTHING;
+            if (acpi_off_by_running(&machine->run, &off))
+                outcome = off.pm1a == right.pm1a && off.pm1b == right.pm1b ? SAME : ANOTHER;
+            cases++;
+            ends[end]++;
+            outcomes[outcome]++;
+            silent += outcome == ANOTHER && !noticed;
+        }
+        *byte = old;
+    }
+    printf("%s\t%" PRIu32 " changes", text, cases);
+    for (uint32_t i = 0; i < AML_ENDS; i++)
+        if (ends[i])
+            printf("\tstart: %s %" PRIu32, aml_end_text((enum aml_end)i), ends[i]);
+    for (uint32_t i = 0; i < OUTCOMES; i++)
+        printf("\toff: %s %" PRIu32, names[i], outcomes[i]);
+    printf("\tanother value and nothing noticed %" PRIu32 "\n", silent);
+}
+
 /* How much stack and room one machine needs: everything that `all` asks for, without showing it, on a stack
    of its own that is filled with a pattern. */
 static struct machine measured;
@@ -237,19 +304,11 @@ static void ask_silently(void) {
     swapcontext(&inside, &outside);
 }
 
-static uint32_t measure(struct aml_name *list, uint32_t names, uint8_t *room, uint32_t size) {
+static uint32_t measure(uint32_t names, uint32_t size) {
     enum { STACK = 1 << 20 };
     static uint8_t stack[STACK] __attribute__((aligned(16)));
     memset(stack, 0xa5, STACK);
-    memset(cells, 0, sizeof cells);
-    cell_count = 0;
-    measured.names = (struct aml_names){.list = list, .room = names};
-    measured.run = (struct aml_machine){
-        .names = &measured.names,
-        .registers = {read_register, write_register, wait_for, timer, NULL, spaces, sizeof spaces},
-        .steps = 1000000,
-        .room = room,
-        .room_size = size};
+    prepare(&measured, 1000000, names, size);
     getcontext(&inside);
     inside.uc_stack.ss_sp = stack;
     inside.uc_stack.ss_size = STACK;
@@ -263,8 +322,6 @@ static uint32_t measure(struct aml_name *list, uint32_t names, uint8_t *room, ui
 }
 
 int main(int count, char **arguments) {
-    static struct aml_name list[MOST_NAMES];
-    static uint8_t *room;
     if (count < 3)
         return 2;
     room = malloc(ROOM);
@@ -272,11 +329,11 @@ int main(int count, char **arguments) {
         for (int i = 2; i < count; i++) {
             if (!load(&measured, arguments[i]))
                 return 2;
-            uint32_t stack = measure(list, MOST_NAMES, room, ROOM);
+            uint32_t stack = measure(MOST_NAMES, ROOM);
             uint32_t names = measured.names.count, deepest = measured.run.deepest, least = 1;
             /* Names that methods make for a while need some more. */
             for (least = 1; least < 16384; least *= 2) {
-                measure(list, names + 256, room, 16 * (names + 256) + least * 1024);
+                measure(names + 256, 16 * (names + 256) + least * 1024);
                 if (!failed_for_room)
                     break;
             }
@@ -292,18 +349,20 @@ int main(int count, char **arguments) {
     int last = strcmp(arguments[1], "run") == 0 ? 3 : count;
     for (int i = 2; i < last; i++) {
         static struct machine machine;
-        memset(cells, 0, sizeof cells);
-        cell_count = 0;
         if (!load(&machine, arguments[i]))
             return 2;
-        machine.names = (struct aml_names){.list = list, .room = MOST_NAMES};
-        machine.run = (struct aml_machine){
-            .names = &machine.names,
-            .registers = {read_register, write_register, wait_for, timer, NULL, spaces, sizeof spaces},
-            .steps = 1000000,
-            .room = room,
-            .room_size = ROOM};
+        if (strcmp(arguments[1], "broken") == 0) {
+            show_broken(&machine, arguments[i]);
+            drop(&machine);
+            continue;
+        }
+        prepare(&machine, 1000000, MOST_NAMES, ROOM);
         aml_start(&machine.run, machine.tables, machine.count);
+        if (strcmp(arguments[1], "off") == 0) {
+            show_off(&machine, arguments[i]);
+            drop(&machine);
+            continue;
+        }
         printf("start\t%s\t", arguments[i]);
         show_end(&machine);
         printf("\t%" PRIu32 " names\t%" PRIu32 " deep", machine.names.count, machine.run.deepest);

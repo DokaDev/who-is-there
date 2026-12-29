@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Compare what the library says about AML with what acpiexec says. In the container:
-#   python3 -I tests/acpiexec.py off build/tables/aml build/tables/exec build/tables/qemu build/tables/asl [build/real]
+#   python3 -I tests/acpiexec.py off build/tables/aml,build/tables/play build/tables/exec build/tables/qemu build/tables/asl [build/real]
 #   python3 -I tests/acpiexec.py names ...
 #   python3 -I tests/acpiexec.py run build/tables/play ...
 # For QEMU: every DSDT. Then our own, tests/asl/*.asl after iasl. For the collection: the machines with their
@@ -105,9 +105,10 @@ def off_values(output):
 def off(program, keep, wanted):
     counts, examples = collections.Counter(), collections.defaultdict(list)
     kept = answers(wanted, keep, "s5", "-b", "evaluate \\_S5")
-    for (kind, name, _), output, lines in zip(wanted, kept, ours(program, "off", wanted)):
+    said = [ours(one, "off", wanted) for one in program.split(",")]
+    for (kind, name, _), output, *all_lines in zip(wanted, kept, *said):
         right = off_values(output)
-        for _, way, got, *_ in lines:
+        for _, way, got, *_ in sum(all_lines, []):
             outcome = "nothing found" if got == "nothing" else "right" if got == right else "wrong value"
             if not right[0].isdigit():
                 outcome = "right" if got == "nothing" else "a value, acpiexec has none"
@@ -116,8 +117,8 @@ def off(program, keep, wanted):
             if outcome != "right" and len(examples[key]) < 4:
                 examples[key].append(f"{name} {got} for {right}")
     table(counts, examples, ("tables", "way", "outcome"))
-    # In our own tables are cases that only the names get right.
-    return all(outcome == "right" for kind, way, outcome in counts if kind == "qemu" or (kind, way) == ("own", "names"))
+    # In our own tables are cases that only the names and running get right.
+    return all(outcome == "right" for kind, way, outcome in counts if kind == "qemu" or (kind == "own" and way in ("names", "run")))
 
 
 # --- the names after loading ---

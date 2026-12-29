@@ -272,3 +272,22 @@ bool aml_element(struct aml_machine *machine, const struct aml_result *package, 
     value = values_element(values, &value, index);
     return give(machine, &value, result);
 }
+
+/* As acpi_off_by_names: one number has both values. */
+bool acpi_off_by_running(struct aml_machine *machine, struct acpi_off *off) {
+    struct aml_result package, first, second;
+    uint32_t name = aml_find(machine->names, 0, "\\_S5_");
+    if (!aml_run(machine, name, NULL, 0, &package) || !aml_element(machine, &package, 0, &first) ||
+        first.type != AML_NUMBER || first.name != AML_NONE)
+        return false;
+    second = (struct aml_result){.type = AML_NUMBER, .number = first.number >> 8, .name = AML_NONE};
+    if (package.number > 1 &&
+        (!aml_element(machine, &package, 1, &second) || second.type != AML_NUMBER || second.name != AML_NONE))
+        return false;
+    const struct aml_name *from = &machine->names->list[name];
+    *off = (struct acpi_off){.table = machine->names->tables[from->table].address,
+                             .offset = from->letters_at,
+                             .pm1a = (uint8_t)first.number,
+                             .pm1b = (uint8_t)second.number};
+    return true;
+}

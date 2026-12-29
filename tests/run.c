@@ -18,8 +18,12 @@ static struct aml_result result;
 /* What the code did, one letter for each access: space, address, bits, value. */
 static char written[512];
 static uint32_t length;
+static uint32_t accesses;
 
 static void note(char what, uint8_t space, uint64_t address, uint32_t bits, uint64_t value) {
+    accesses++;
+    if (address >= 0x100000 && space == AML_MEMORY) /* too many to write them down */
+        return;
     int size = snprintf(written + length, sizeof written - length, "%c%u:%" PRIx64 "/%u=%" PRIx64 " ", what,
                         space, address, bits, value);
     length += (uint32_t)size;
@@ -100,6 +104,8 @@ static void test_ends(void) {
     CHECK(ends("\\REVI", AML_UNKNOWN));
     CHECK(ends("\\FILL", AML_NO_ROOM) && ends("\\HUGE", AML_NO_ROOM));
     CHECK(ends("\\EVER", AML_TOO_LONG));
+    accesses = 0;
+    CHECK(ends("\\WLON", AML_TOO_LONG) && accesses > 90000 && accesses <= 100000);
     CHECK(!call("\\NOTH") && machine.end == AML_DONE && gives("\\KEPT", 3));
     CHECK(!call("\\NOT_") && machine.end == AML_NO_NAME);
     CHECK(!aml_run(&machine, names.count, NULL, 0, &result) && machine.end == AML_NO_NAME);
@@ -154,6 +160,13 @@ static void test_registers(void) {
     CHECK(gives("\\LATE", UINT64_MAX) && did("s0:0/0=4e20 "));
 }
 
+/* The two numbers for "off" as a method returns them, which reads one of them out of a register. */
+static void test_off(void) {
+    struct acpi_off off = {0};
+    CHECK(acpi_off_by_running(&machine, &off) && off.pm1a == 0xa5 && off.pm1b == 6 && off.table == 0x1000);
+    CHECK(!memcmp(tables[0].bytes + off.offset, "_S5_", 4));
+}
+
 /* The code hears of the spaces that the caller has, and of no others. */
 static void test_spaces(void) {
     static const uint8_t pci[] = {AML_PCI}, both[] = {AML_PCI, AML_EMBEDDED};
@@ -195,6 +208,7 @@ void test_run(const char *path) {
     test_arguments();
     test_elements();
     test_registers();
+    test_off();
     test_spaces();
     test_room();
     free(machine.room);

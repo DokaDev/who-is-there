@@ -47,10 +47,11 @@ done
 clang $flags $sanitize -O1 src/*.c tests/fake.c tests/aml.c -o "$out/aml"
 # shellcheck disable=SC2086
 clang $flags $sanitize -O1 src/*.c tests/fake.c tests/play.c -o "$out/play"
-for what in off names; do
-    python3 -I tests/acpiexec.py "$what" "$out/aml" "$out/exec" "$out/qemu" "$out/asl"
-done
+python3 -I tests/acpiexec.py off "$out/aml,$out/play" "$out/exec" "$out/qemu" "$out/asl"
+python3 -I tests/acpiexec.py names "$out/aml" "$out/exec" "$out/qemu" "$out/asl"
 python3 -I tests/acpiexec.py run "$out/play" "$out/exec" "$out/qemu" "$out/asl/run"
+# AML with one byte changed, every byte in turn: running it comes to an end, and what becomes of the value for off.
+"$out/play" broken "$out/ends.aml" "$out/asl/names.aml" "$out/qemu/pc/DSDT"
 "$out/aml" devices "$out/asl/roots.aml" | grep '^root' | diff tests/asl/roots.txt -
 
 # The same tables, broken. All counts are in build/tables/broken.txt.
