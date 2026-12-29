@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* MCFG: where PCI is in memory. The layout is in the PCI Firmware Specification, ACPI 5.2.6 only reserves
-   the letters. What is refused and what is only remarked: acpi.h. */
+/* MCFG: where PCI is in memory. The layout is in the PCI Firmware Specification. What is refused and what is
+   only remarked: acpi.h. */
 
 #include "internal.h"
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The bytes of AML. ACPI 20.2. */
+/* The bytes of AML. */
 
 #include "code.h"
 
@@ -27,7 +27,7 @@ bool code_opcode(struct aml_code *code, uint16_t *opcode) {
     return true;
 }
 
-/* ACPI 20.2.4: the upper two bits say how many bytes follow. If none, the lower six are the value. */
+/* PkgLength: the upper two bits say how many bytes follow. If none, the lower six are the value. */
 bool code_length(struct aml_code *code, uint32_t *value) {
     if (code->at >= code->end)
         return false;

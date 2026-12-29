@@ -38,7 +38,9 @@ struct aml_registers {
 /* Why a call ended. Nothing is guessed: what is not known ends it. */
 enum aml_end {
     AML_DONE,
-    AML_UNKNOWN,  /* code that exists and that this does not run */
+    /* Code that exists and that this does not run, or registers that are reached with a protocol: 12 of 662
+       real machines have a _STA that needs these. */
+    AML_UNKNOWN,
     AML_WRONG,    /* code that does not exist, a length over the end, a value of a kind that does not fit */
     AML_NO_NAME,  /* a name that is not there */
     AML_NO_VALUE, /* nothing was stored there, or a field without registers */

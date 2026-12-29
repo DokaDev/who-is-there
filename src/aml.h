@@ -86,7 +86,7 @@ struct aml_names {
     uint32_t count;
     const struct acpi_table *tables; /* have to stay where they are */
     uint32_t table_count;
-    bool narrow; /* numbers have 32 bits: the DSDT is older than version 2. ACPI 5.2.11.1 */
+    bool narrow; /* numbers have 32 bits: the DSDT is older than version 2 */
 };
 
 /* All names that the tables declare outside of methods. Code at that level is not run: what is below an If is
@@ -95,7 +95,8 @@ struct aml_names {
    Remarked: code that does not exist (the rest of the block around it is left out), a length that goes over
    the end of what is around it (the same), a name that is there twice (the first one is used, or the first
    that is not `conditional`), a name that is used and not there (what needs it is left out, but for the names
-   of fields). False if the room was not enough: the names up to there are right. */
+   of fields). False if the room was not enough: the names up to there are right, but nothing follows from a
+   name that is not in the list. A root of PCI whose _CRS was cut off looks like one that has none. */
 bool aml_read(const struct acpi_table *tables, uint32_t count, struct aml_names *names,
               struct acpi_remarks *remarks);
 
@@ -131,10 +132,10 @@ enum aml_known aml_constant(const struct aml_names *names, uint32_t name, struct
 
 /* What a device says about itself in _HID or _CID: is it, or can it be used like, an `id` like "PNP0A03"?
    AML_CONSTANT: yes. AML_HAS_TO_RUN: a constant says so, but whether it counts has to be run. AML_NOT_THERE:
-   no constant says so. ACPI 6.1.2, 6.1.5. */
+   no constant says so. Only for an `id` of 7 letters, not for one like "ACPI0007". _HID: ACPI 6.5, 6.1.5. */
 enum aml_known aml_has_id(const struct aml_names *names, uint32_t device, const char *id);
 
-/* Where PCI begins: a bridge from the CPU to a first bus. ACPI 6.5.5, 6.5.6. */
+/* Where PCI begins: a bridge from the CPU to a first bus. */
 struct acpi_root {
     uint32_t name;
     uint16_t segment;
@@ -153,7 +154,7 @@ struct acpi_roots {
 /* All that are not `conditional`. The first bus is that of _CRS, else of _BBN, else 0. */
 void aml_read_roots(const struct aml_names *names, struct acpi_roots *roots);
 
-/* The buses in the resources of a root, as _CRS has them. False if they name none. ACPI 6.4.3.5. */
+/* The buses in the resources of a root, as _CRS has them. False if they name none. */
 bool aml_find_buses(const uint8_t *resources, uint32_t length, uint8_t *first, uint8_t *last);
 
 /* The value for "off" from the name \\_S5_. False if there is none, or if it has to be run. */

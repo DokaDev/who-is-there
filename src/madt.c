@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* MADT: CPUs and interrupt controllers. ACPI 5.2.12. What is refused and what is only remarked: acpi.h. */
+/* MADT: CPUs and interrupt controllers. ACPI 6.3, 5.2.12. What is refused and what is only remarked:
+   acpi.h. */
 
 #include "internal.h"
 
@@ -17,16 +18,16 @@ enum {
 };
 
 enum entry_type {
-    LOCAL_APIC = 0,           /* 5.2.12.2 */
-    IO_APIC = 1,              /* 5.2.12.3 */
-    SOURCE_OVERRIDE = 2,      /* 5.2.12.5 */
-    NMI_SOURCE = 3,           /* 5.2.12.6 */
-    LOCAL_APIC_NMI = 4,       /* 5.2.12.7 */
-    LOCAL_APIC_OVERRIDE = 5,  /* 5.2.12.8 */
-    PLATFORM_INTERRUPT = 8,   /* 5.2.12.11 */
-    LOCAL_X2APIC = 9,         /* 5.2.12.12 */
-    LOCAL_X2APIC_NMI = 10,    /* 5.2.12.13 */
-    MULTIPROCESSOR_WAKE = 16, /* 5.2.12.19 */
+    LOCAL_APIC = 0,      /* ACPI 6.3, 5.2.12.2 */
+    IO_APIC = 1,         /* ACPI 6.3, 5.2.12.3 */
+    SOURCE_OVERRIDE = 2, /* ACPI 6.3, 5.2.12.5 */
+    NMI_SOURCE = 3,
+    LOCAL_APIC_NMI = 4,
+    LOCAL_APIC_OVERRIDE = 5,
+    PLATFORM_INTERRUPT = 8,
+    LOCAL_X2APIC = 9,      /* ACPI 4.0, 5.2.12.12 */
+    LOCAL_X2APIC_NMI = 10, /* ACPI 4.0, 5.2.12.13 */
+    MULTIPROCESSOR_WAKE = 16,
 };
 
 /* 0 for types that are unknown or belong to other kinds of machines. */
@@ -110,7 +111,7 @@ static void read_cpu(struct acpi_madt *madt, const struct acpi_entry *entry, con
     }
     cpu.enabled = flags & CPU_ENABLED;
     cpu.online_capable = flags & CPU_ONLINE_CAPABLE;
-    /* Online capable is reserved in an entry that is enabled. */
+    /* Both at once make no sense: a CPU that can be used now need not be switched on later. */
     if (flags & ~(uint32_t)(CPU_ENABLED | CPU_ONLINE_CAPABLE) || (cpu.enabled && cpu.online_capable))
         remark_in(remarks, ACPI_RESERVED, table, entry->offset + (cpu.in_apic ? 4 : 8));
     if (everyone) {

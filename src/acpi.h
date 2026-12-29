@@ -138,8 +138,10 @@ struct acpi_madt {
 
 /* The caller sets the three lists and their room, everything else is set here.
 
-   A CPU that is named more than once is in the list once. An entry with neither flag says nothing about it
-   (the specification: the contents are to be ignored), so one with a flag counts more, whichever comes first.
+   A CPU that is named more than once is in the list once. One that has neither flag is not to be used, as in
+   Linux on a real machine (acpi_is_processor_usable in arch/x86/kernel/acpi/boot.c; in a virtual one with an
+   older FADT it is a place for a CPU that comes later). So an entry with a flag counts more, whichever comes
+   first.
    Of two with a flag the first one counts, and it is remarked if they say different things or are of the same
    type. Entries without a flag and with the number for "all" (255, or 32 bits set) are empty places and
    left out. */

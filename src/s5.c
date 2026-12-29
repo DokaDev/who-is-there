@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The value for "off" by looking for its name among the bytes. ACPI 7.4.2: a package, the first element is
+/* The value for "off" by looking for its name among the bytes: a package, the first element is
    the value for PM1a, the second for PM1b. */
 
 #include "aml.h"
 #include "internal.h"
 
-/* ACPI 20.2 */
+/* Opcodes */
 enum {
     ZERO = 0x00,
     ONE = 0x01,
@@ -109,7 +109,7 @@ bool acpi_off_by_bytes(const struct acpi_table *tables, uint32_t count, struct a
             if (elements == 0 || !read_number(table, table->length, &at, &values[0]))
                 continue;
             if (elements == 1)
-                values[1] = values[0] >> 8 & 0xff; /* both in one number, as ACPI 1.0 machines have it */
+                values[1] = values[0] >> 8 & 0xff; /* both in one number, as ACPICA takes it */
             else if (!read_number(table, table->length, &at, &values[1]))
                 continue;
             *off = (struct acpi_off){.table = table->address,

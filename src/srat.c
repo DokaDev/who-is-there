@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* SRAT: which CPU belongs to which domain. ACPI 5.2.16. What is refused and what is only remarked: acpi.h. */
+/* SRAT: which CPU belongs to which domain. ACPI 6.3, 5.2.16. What is refused and what is only remarked:
+   acpi.h. */
 
 #include "internal.h"
 
@@ -9,11 +10,11 @@ enum {
 };
 
 enum entry_type {
-    LOCAL_APIC = 0,        /* 5.2.16.1 */
-    MEMORY = 1,            /* 5.2.16.2 */
-    LOCAL_X2APIC = 2,      /* 5.2.16.3 */
-    GENERIC_INITIATOR = 5, /* 5.2.16.6 */
-    GENERIC_PORT = 6,      /* 5.2.16.7 */
+    LOCAL_APIC = 0,        /* ACPI 6.3, 5.2.16.1 */
+    MEMORY = 1,            /* ACPI 6.3, 5.2.16.2 */
+    LOCAL_X2APIC = 2,      /* ACPI 6.3, 5.2.16.3 */
+    GENERIC_INITIATOR = 5, /* ACPI 6.3, 5.2.16.6 */
+    GENERIC_PORT = 6,      /* ACPI 6.5, 5.2.16.7 */
 };
 
 /* 0 for types that are unknown or belong to other kinds of machines. */

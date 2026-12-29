@@ -9,7 +9,7 @@
 #include "aml.h"
 #include "internal.h"
 
-/* ACPI 20.3. Those with 0x5b in front have it in the upper byte. */
+/* The opcodes. Those with 0x5b in front have it in the upper byte. */
 enum aml_code_byte {
     CODE_ZERO = 0x00,
     CODE_ONE = 0x01,

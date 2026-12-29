@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* FADT, ACPI 5.2.9, and what it names: DSDT 5.2.11.1, FACS 5.2.10. What is refused and what is only
+/* FADT, ACPI 6.3, 5.2.9, and what it names: DSDT, and FACS, 5.2.10. What is refused and what is only
    remarked: acpi.h. */
 
 #include "internal.h"

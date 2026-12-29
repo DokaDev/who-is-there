@@ -6,7 +6,7 @@
 
 #include "acpi.h"
 
-/* Every table begins with this many bytes of the same layout. ACPI 5.2.6. */
+/* Every table begins with this many bytes of the same layout. ACPI 6.3, 5.2.6. */
 #define ACPI_HEADER_LENGTH 36u
 
 /* Byte by byte: tables are not aligned. */
@@ -35,7 +35,7 @@ const uint8_t *acpi_view(const struct memory *memory, uint64_t address, uint64_t
 bool acpi_load(const struct memory *memory, uint64_t address, const char *expected, struct acpi_table *table,
                struct acpi_remarks *remarks);
 
-/* A Generic Address Structure, 12 bytes. ACPI 5.2.3.2. */
+/* A Generic Address Structure, 12 bytes. ACPI 6.3, 5.2.3.2. */
 static inline struct acpi_register get_register(const uint8_t *at) {
     return (struct acpi_register){
         .space = at[0], .width = at[1], .offset = at[2], .access = at[3], .address = get64(at + 4)};

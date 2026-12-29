@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The names of AML and how they are looked for. ACPI 5.3. */
+/* The names of AML and how they are looked for. */
 
 #include "code.h"
 
@@ -96,7 +96,8 @@ uint32_t names_add(struct aml_names *names, uint32_t from, const struct aml_path
     return there;
 }
 
-/* ACPI 5.3.1 and 5.7. _OSI is a method that the system has to give; its code is in no table. */
+/* The names that are there before any table. _OSI is a method that the system has to give; no table has its
+   code. */
 bool names_start(struct aml_names *names, const struct acpi_table *tables, uint32_t count) {
     static const struct {
         char letters[5];
@@ -121,7 +122,7 @@ bool names_start(struct aml_names *names, const struct acpi_table *tables, uint3
     return true;
 }
 
-/* ACPI 20.2.5.2, FieldList. Every round takes at least one byte. */
+/* FieldList. Every round takes at least one byte. */
 bool names_add_fields(struct aml_names *names, struct aml_code *list, const struct aml_name *like,
                       struct acpi_remarks *remarks) {
     const struct acpi_table *table = &names->tables[list->table];

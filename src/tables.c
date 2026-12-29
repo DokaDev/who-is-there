@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-/* ACPI 5.2.5.3 */
+/* ACPI 6.3, 5.2.5.3 */
 enum {
     RSDP_REVISION = 15,
     RSDP_RSDT = 16,
@@ -159,7 +159,8 @@ static bool read_rsdp(const struct memory *memory, uint64_t address, struct root
     return true;
 }
 
-/* ACPI 5.2.8: the XSDT counts if there is one. The RSDT is looked at only if something is wrong with it. */
+/* ACPI 6.3, 5.2.8: the XSDT counts if there is one. The RSDT is looked at only if something is wrong with
+   it. */
 static bool load_root(const struct memory *memory, const struct roots *roots, struct acpi_table *root,
                       struct acpi_remarks *remarks) {
     bool have = roots->xsdt != 0 && acpi_load(memory, roots->xsdt, "XSDT", root, remarks);

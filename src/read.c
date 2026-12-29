@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The names that the tables declare, without running anything. ACPI 5.4 and 20.2.5. */
+/* The names that the tables declare, without running anything. */
 
 #include "code.h"
 

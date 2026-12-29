@@ -4,7 +4,7 @@
 #include "code.h"
 
 /* "PNP0A03" as the number that EisaId() makes of it: three letters of 5 bits and four hexadecimal digits, the
-   first byte in the lowest bits. ACPI 19.6.36. */
+   first byte in the lowest bits. */
 static uint32_t eisa_id(const char *id) {
     uint32_t value = 0;
     for (int i = 0; i < 3; i++)
@@ -51,7 +51,7 @@ enum aml_known aml_has_id(const struct aml_names *names, uint32_t device, const 
     return hid == AML_CONSTANT || cid == AML_NOT_THERE ? hid : cid;
 }
 
-/* ACPI 6.4: a small one has its length in the lower 3 bits of its first byte, a large one in the next two
+/* Resources: a small one has its length in the lower 3 bits of its first byte, a large one in the next two
    bytes. Every round goes on by at least one byte. */
 bool aml_find_buses(const uint8_t *resources, uint32_t length, uint8_t *first, uint8_t *last) {
     enum { WORD = 0x88, DWORD = 0x87, QWORD = 0x8a, BUS = 2 };
