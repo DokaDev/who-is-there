@@ -90,9 +90,9 @@ struct aml_names {
    there and marked, whatever the condition is. `list` and `room` are set by the caller.
 
    Remarked: code that does not exist (the rest of the block around it is left out), a length that goes over
-   the end of what is around it (the same), a name that is there twice (the first one is used), a name that is
-   used and not there (what needs it is left out). False if the room was not enough: the names up to there are
-   right. */
+   the end of what is around it (the same), a name that is there twice (the first one is used, or the first
+   that is not `conditional`), a name that is used and not there (what needs it is left out). False if the
+   room was not enough: the names up to there are right. */
 bool aml_read(const struct acpi_table *tables, uint32_t count, struct aml_names *names,
               struct acpi_remarks *remarks);
 

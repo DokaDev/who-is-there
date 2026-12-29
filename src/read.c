@@ -20,7 +20,7 @@ static struct aml_name *declare(struct reader *reader, const struct aml_code *co
                                 const struct aml_path *path, enum aml_kind kind, bool conditional,
                                 uint32_t start) {
     enum acpi_problem problem;
-    uint32_t name = names_add(reader->names, code->scope, path, kind, &problem);
+    uint32_t name = names_add(reader->names, code->scope, path, kind, conditional, &problem);
     if (name == AML_NONE) {
         if (problem == ACPI_PROBLEMS)
             reader->full = true;

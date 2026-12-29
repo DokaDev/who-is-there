@@ -68,7 +68,7 @@ static uint32_t append(struct aml_names *names, uint32_t parent, const uint8_t *
 }
 
 uint32_t names_add(struct aml_names *names, uint32_t from, const struct aml_path *path, enum aml_kind kind,
-                   enum acpi_problem *problem) {
+                   bool conditional, enum acpi_problem *problem) {
     uint32_t parent = begin(names, from, path);
     for (uint8_t i = 0; i + 1 < path->parts && parent != AML_NONE; i++)
         parent = behind_alias(names, names_below(names, parent, path->letters + 4u * i));
@@ -77,12 +77,22 @@ uint32_t names_add(struct aml_names *names, uint32_t from, const struct aml_path
         return AML_NONE;
     }
     const uint8_t *letters = path->letters + 4u * (path->parts - 1u);
-    if (path->parts == 0 || names_below(names, parent, letters) != AML_NONE) {
+    uint32_t there = path->parts == 0 ? parent : names_below(names, parent, letters);
+    *problem = ACPI_PROBLEMS;
+    if (there == AML_NONE)
+        return append(names, parent, letters, kind);
+    struct aml_name *name = &names->list[there];
+    /* What is there for certain takes the place of what may be there. Not an alias: it could then be the
+       target of another one. */
+    if (conditional || !name->conditional || kind == AML_ALIAS) {
         *problem = ACPI_TWICE;
         return AML_NONE;
     }
-    *problem = ACPI_PROBLEMS;
-    return append(names, parent, letters, kind);
+    name->kind = (uint8_t)kind;
+    name->arguments = name->flags = 0;
+    name->target = name->second = AML_NONE;
+    name->first_bit = name->bits = 0;
+    return there;
 }
 
 /* ACPI 5.3.1 and 5.7. _OSI is a method that the system has to give; its code is in no table. */
@@ -153,7 +163,8 @@ bool names_add_fields(struct aml_names *names, struct aml_code *list, const stru
             right = code_length(list, &bits);
             if (!right)
                 break;
-            uint32_t name = names_add(names, list->scope, &path, (enum aml_kind)like->kind, &problem);
+            uint32_t name =
+                names_add(names, list->scope, &path, (enum aml_kind)like->kind, like->conditional, &problem);
             if (name == AML_NONE && problem == ACPI_PROBLEMS)
                 return false;
             if (name == AML_NONE) {

@@ -68,6 +68,13 @@ static void test_wrong_code(void) {
           only_remark(ACPI_TWICE, 42));
     CHECK(READ(0x08, N('A', 'A', 'A', 'A'), 1, 0xa0, 8, 1, 0x08, N('A', 'A', 'A', 'A'), 0) &&
           is_number("AAAA", 1) && remarks.count == 0);
+    /* What may be there does not stand in the way of what is there for certain, with everything in it. */
+    CHECK(READ(0xa0, 8, 0, 0x08, N('A', 'A', 'A', 'A'), 0, 0x08, N('A', 'A', 'A', 'A'), 1) &&
+          is_number("AAAA", 1) && !list[aml_find(&names, 0, "AAAA")].conditional && remarks.count == 0);
+    CHECK(READ(0xa0, 15, 0, 0x5b, 0x82, 11, N('D', 'E', 'V', '0'), 0x08, N('A', 'A', 'A', 'A'), 0, /* to 52 */
+               0x5b, 0x82, 11, N('D', 'E', 'V', '0'), 0x08, N('A', 'A', 'A', 'A'), 1));
+    CHECK(is_number("DEV0.AAAA", 1) && !list[aml_find(&names, 0, "DEV0.AAAA")].conditional &&
+          !list[aml_find(&names, 0, "DEV0")].conditional && remarks.count == 0);
     /* The root is no name to declare. */
     CHECK(READ(0x08, 0x5c, 0, 1) && only_remark(ACPI_TWICE, 36));
     /* Above the root is nothing. */

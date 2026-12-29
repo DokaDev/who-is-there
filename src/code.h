@@ -124,7 +124,7 @@ uint32_t names_find(const struct aml_names *names, uint32_t from, const struct a
 /* A new name for `path`. AML_NONE with `*problem` set if it is there already or its place is not, and with
    ACPI_PROBLEMS if there is no room. */
 uint32_t names_add(struct aml_names *names, uint32_t from, const struct aml_path *path, enum aml_kind kind,
-                   enum acpi_problem *problem);
+                   bool conditional, enum acpi_problem *problem);
 
 /* The names in the list of a Field, an IndexField or a BankField. `like` has what is the same for all. */
 bool names_add_fields(struct aml_names *names, struct aml_code *list, const struct aml_name *like,
