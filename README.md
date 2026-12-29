@@ -44,6 +44,7 @@ CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
 
 - The entries of the MADT with the flag "enabled": exactly the CPUs that are there.
 - All entries of the MADT: too many as soon as the machine has places for CPUs that are not there. With 3 CPUs in 8 places it is 5 too many. In the tables of QEMU, version 3 of the MADT, the flags of these entries are 0.
+- `CPUID` says how many a socket can have, not how many are there, and nothing about other sockets. With 3 CPUs in 8 places it says 4, with 6 CPUs in two sockets 3. With it a number can be taken apart into socket, core and thread, and that is right on every machine.
 - To start all others with one message, without any table: exactly the CPUs that are there. The last one had reported 10.4 to 10.6 ms after the first message, 10 ms of it are the wait that belongs to the start.
 - To start each number of the table by itself: the same. An empty place does not answer, so each one costs the whole limit in time.
 - Numbers from 255 on, tried with 0, 254, 255 and 299 in a machine with 300 places: the same results. The firmware had already switched the interrupt controller of the first CPU to numbers of 32 bits. If only the first CPU is switched and the others are not, they are still reached, tried with 6 CPUs.
@@ -53,20 +54,18 @@ CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
 
 PCI, 4 to 16 functions:
 
-| way | asked | time | misses |
-|---|---|---|---|
-| all buses, all places | 65536 | 0.8 to 1.4 s through memory, 1.7 to 2.0 s through ports | nothing |
-| all buses, functions 1 to 7 only if function 0 says so | 8199 to 8206 | 0.09 to 0.14 s, 0.17 to 0.24 s | a function without a function 0 |
-| from bus 0 along the bridges | 39 to 263 | 0.6 to 5.3 ms, 0.9 to 7.3 ms | the same, and all that is behind a second root |
-| from every root that AML names, along the bridges | 39 to 245 | 0.6 to 6.1 ms, 1.1 to 6.7 ms | a function without a function 0 |
+| way | asked | misses |
+|---|---|---|
+| all buses, all places | 65536 | nothing |
+| all buses, functions 1 to 7 only if function 0 says so | 8199 to 8206 | a function without a function 0 |
+| from bus 0 along the bridges | 39 to 263 | the same, and all that is behind a second root |
+| from every root that AML names, along the bridges | 39 to 245 | a function without a function 0 |
 
 - A function without a function 0 is against the rules of PCI, QEMU allows it.
 - For the roots it is enough here to read the names in AML, nothing is run: a device that calls itself PNP0A03 or PNP0A08, and its first bus. On real machines it is not: for 912 of 960 roots something has to be run ([real-tables.md](docs/real-tables.md)).
 - Ids, classes, addresses and sizes are the same as QEMU says, and the same through ports and through memory.
 
-The times are from single starts while other things ran, final ones follow.
-
-Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 to 9 of them in each machine. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there is the answer of a method, `_STA`. If the list for the names is too small, what was cut off looks as if it were not there: with room for 100 names the first PCI root had 255 for its last bus in place of 127. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there.
+Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 to 9 of them in each machine. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there is the answer of a method, `_STA`. If the list for the names is too small, what was cut off looks as if it were not there: with room for 100 names the first PCI root had 255 for its last bus in place of 127. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there. To know both, something has to be run for 43,323 of all 121,665 devices.
 
 AML run by the kernel. What it finds is the same as QEMU says, on 7 machines of both kinds with KVM and TCG, and on one more without a MADT:
 
@@ -74,7 +73,7 @@ AML run by the kernel. What it finds is the same as QEMU says, on 7 machines of 
 - Roots of PCI with their buses, from `_CRS`.
 - Devices: none more than by reading, and `_STA` takes none away. This says something about the tables of QEMU, not about real ones: there `_STA` has to be run for 32,952 of 41,355 devices.
 - What the code of the firmware does to the machine: 11 to 318 reads and 2 to 301 writes in one run of everything, the most with 300 places for CPUs. Memory and PCI are only read. No waiting.
-- It takes up to 2,424 bytes of stack and 181 KB of room for values. The start takes less than 1 ms with KVM and 5 to 9 ms without, not final times.
+- It takes up to 2,424 bytes of stack and 181 KB of room for values. The AML of the 662 real machines, run by an ordinary program: up to 26,864 bytes of stack, and 1 MiB of room is enough for 658 of them.
 - With too little room, for names or for values, nothing can be run. The kernel says so and goes on with what can be read.
 
 QEMU's tables have no `_PTS`, no waiting and no device that is not there. For these QEMU gets one more table, written by hand ([own.asl](tools/own.asl)), which writes to the serial port by itself. Without KVM:
@@ -112,6 +111,37 @@ Tables of 785 real machines ([real-tables.md](docs/real-tables.md)):
 - 27 of 19,270 checksums are wrong, none in a table on CPUs, PCI or switching off.
 - 3 machines say that their reset register, a port, is in memory. Two of the kernels above write into ordinary memory then, three write nothing.
 - AML of 662 of them, run by the library with made-up registers and compared with the reference implementation: 885,841 answers and values are the same. What is not has a cause in the tables or in the way of comparing, but for one thing: 129 `_STA` on 12 machines need a register behind a bus with its own protocol, which is not built.
+
+## Measurements
+
+A machine of QEMU with 4 CPUs and 4 functions on PCI, on one AMD CPU with KVM. The first time in a start, median of 10 starts, of 40 for whatever runs AML. All times, also without KVM, and the code each way needs: [times.md](docs/times.md).
+
+| What | Time |
+|---|---|
+| tables found and read | 10 us |
+| all names in AML read, nothing run | 22 us |
+| AML started | 0.15 ms |
+| all 38 devices asked, by running AML | 0.46 ms |
+| value for off, by each of the four ways; two of them need the names or the start of AML before | 2 to 6 us |
+| 3 CPUs started with one message, after the wait of 10 ms | 0.31 ms |
+| the same one after the other, without the waits | 0.94 ms |
+| PCI along the bridges, through ports and through memory | 1.1 ms, 0.67 ms |
+| PCI, all buses, functions 1 to 7 only if function 0 says so | 0.19 s, 0.12 s |
+| PCI, all places | 1.5 s, 0.92 s |
+
+- Most of the time goes into the wait after INIT and into PCI. Tables and AML together take less than 1 ms on this machine, which has 265 names. Half of the 662 real ones have more than 3,300.
+- The code for the value for off: 0.3 KB to look for its letters, 10 KB to read the names, 40 KB to run AML.
+- The times of PCI are mostly those of leaving the virtual machine, not of hardware.
+
+## Open
+
+- All of this without a virtual machine. The AML of real machines was run with made-up registers only.
+- Some of the mistakes that change nothing here would matter on hardware, like a start without the wait after INIT.
+- Registers behind a protocol of their own (embedded controller), and AML that writes to memory. The first is not built, the second did not occur in the machines here.
+- More than one segment of PCI. No machine here has one.
+- Whether wrong values could be noticed by comparing the tables with each other. One table alone cannot show them.
+- The tables were read by the rules of the reference implementation and of open kernels. The text of ACPI 6.6 was not compared.
+- Why the median of a way differs from one start of the machine to the next: 10 to 14 us for the names, 1.2 to 1.6 s for all places of PCI.
 
 ## To repeat
 
