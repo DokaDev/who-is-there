@@ -1,6 +1,6 @@
 # Mistakes on purpose
 
-A single mistake is put into a copy of the kernel, the machine is started, and the comparison with what QEMU says shows whether anybody would notice. 2026-12-29, commit `f266c09`. All without KVM: some of these kernels have wrong page tables or send INIT to themselves.
+A single mistake is put into a copy of the kernel, the machine is started, and the comparison with what QEMU says shows whether anybody would notice. 2026-12-29, commit `6033c74`. All without KVM: some of these kernels have wrong page tables or send INIT to themselves.
 
 `make mistakes`, or `tools/kernel_mistakes.py` with a part of a name to run only some. Each one runs on the machine that has everything, or on the ones that were made for it, until one of them notices.
 
@@ -12,12 +12,17 @@ A single mistake is put into a copy of the kernel, the machine is started, and t
 | first instructions of a called CPU | 9 | 9 | 0 |
 | low memory, registers of devices mapped | 7 | 4 | 3 |
 | names in AML | 3 | 2 | 1 |
-| off and reset | 7 | 6 | 1 |
-| all | 87 | 67 | 20 |
+| off and reset | 8 | 7 | 1 |
+| single registers of PCI, for AML | 7 | 6 | 1 |
+| what AML may read and write, and waiting | 8 | 8 | 0 |
+| running AML, and what is made of the answers | 17 | 15 | 2 |
+| all | 120 | 97 | 23 |
 
-- 53 of the 67 are noticed on the machine that has everything. The other 14 need another one, for example with a CPU that comes late or with a table that is wrong.
+- 53 of the 97 are noticed on the machine that has everything. 15 need another one, for example with a CPU that comes late or with a table that is wrong, and 29 one on which AML is run.
+- 11 of these 29 are noticed only by what QEMU does not have in its own tables: 10 by the table written by hand ([own.asl](../tools/own.asl)), 1 by too little room for values.
 - 4 are noticed only because the machine did not come to an end in 40 s: this CPU called too, the number of the called CPU in the wrong byte, that number written after the command, and each CPU of the table called with this one among them.
 - One had been in the kernel for real for a while before this commit: the counts are cleared after INIT and not before. No machine noticed, and a CPU was lost now and then. Since then one CPU is called a hundred times in a row.
+- Another one showed a weak place beside it: with the value for off taken from the names, nothing had started AML, and the call of `_PTS` followed a null pointer. The call now starts AML by itself or says that it cannot be run.
 
 No effect, and no machine noticed:
 
@@ -43,6 +48,9 @@ No effect, and no machine noticed:
 | names: devices below an If left out | QEMU writes AML for the machine that it is, without an If around a device |
 | roots: bus 0 always too | it is the bus of a root on all of these machines |
 | off: in one write only | QEMU takes the value and the bit that starts it in one write, too |
+| single: memory written with 8 bits instead of 32 | only the lowest byte is changed |
+| run: _BBN of a root left out | _CRS names the first bus, too |
+| run: off by the names instead | both ways find the same value |
 
 - The reasons follow from how QEMU and these machines are made. Only the two about the ROM were looked at one by one in the machine.
 - Some would matter on real hardware: a single start message, no wait after INIT, registers of devices mapped with caches. No machine here can show that.
