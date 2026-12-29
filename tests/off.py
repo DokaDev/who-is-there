@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Compare the ways to find the value for switching off with what acpiexec evaluates for \_S5. In the container:
-#   python3 -I tests/off.py build/tables/qemu build/real build/tables/off build/tables/exec
+#   python3 -I tests/off.py build/tables/off build/tables/exec build/tables/qemu [build/real]
 # For QEMU: every DSDT. For the collection: the machines with their original bytes. The answers of acpiexec are
-# kept in the last folder and used again.
+# kept in the second folder and used again. A wrong or missing value in the tables of QEMU is a failure.
 import collections
 import concurrent.futures
 import pathlib
@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-SECONDS, BYTES = 20, 2 << 30
+SECONDS, BYTES = 60, 2 << 30
 
 
 def limits():
@@ -24,7 +24,8 @@ def limits():
 def acpiexec(files, commands):
     """Output and how it ended. The tables are foreign: an empty folder, limits, no way to write."""
     with tempfile.TemporaryDirectory() as folder:
-        command = ["acpiexec", "-b", commands, *(str(file.resolve()) for file in files)]
+        # -dt: without its own allocation tracking, which takes most of the time on large tables
+        command = ["acpiexec", "-dt", "-b", commands, *(str(file.resolve()) for file in files)]
         try:
             run = subprocess.run(
                 command, cwd=folder, capture_output=True, timeout=2 * SECONDS, preexec_fn=limits, stdin=subprocess.DEVNULL
@@ -47,9 +48,11 @@ def right_values(output):
     return f"{numbers[0] & 0xFF} {numbers[1] & 0xFF}"
 
 
-def machines(qemu, real):
+def machines(qemu, real=None):
     for path in sorted(qemu.glob("*/DSDT*")):
         yield "qemu", str(path.relative_to(qemu)), [path]
+    if not real:
+        return
     for row in (real / "machines.tsv").read_text().splitlines():
         name, _, _, _, origin, _ = row.split("\t")
         if origin != "dump":
@@ -61,9 +64,9 @@ def machines(qemu, real):
 
 
 def main():
-    qemu, real, program, keep = (pathlib.Path(argument) for argument in sys.argv[1:5])
+    program, keep, *folders = (pathlib.Path(argument) for argument in sys.argv[1:5])
     keep.mkdir(parents=True, exist_ok=True)
-    wanted = list(machines(qemu, real))
+    wanted = list(machines(*folders))
 
     def truth(machine):
         kind, name, files = machine
@@ -73,7 +76,7 @@ def main():
             kept.write_text(output + (f"\nacpiexec: {end}\n" if end else ""))
         return right_values(kept.read_text())
 
-    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:  # mostly waiting: it really sleeps
         truths = list(pool.map(truth, wanted))
 
     said = {}
@@ -99,6 +102,8 @@ def main():
     print("tables\tway\toutcome\tmachines\texamples")
     for key in sorted(counts):
         print(*key, counts[key], "" if key[2] == "right" else "; ".join(example[key][:4]), sep="\t")
+    if not wanted or any(kind == "qemu" and outcome != "right" for kind, _, outcome in counts):
+        sys.exit("not every value of the machines of QEMU was found")
 
 
 main()

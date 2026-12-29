@@ -20,13 +20,18 @@ done
 # Cases made by hand.
 # shellcheck disable=SC2086
 clang $flags $sanitize -O1 src/*.c tests/fake.c tests/main.c tests/tables.c tests/madt.c tests/fadt.c \
-    tests/others.c -o "$out/by-hand"
+    tests/others.c tests/s5.c -o "$out/by-hand"
 "$out/by-hand"
 
 # The tables of QEMU: the same as iasl reads.
 # shellcheck disable=SC2086
 clang $flags $sanitize -O1 src/*.c tests/fake.c tests/show.c -o "$out/show"
 python3 -I tests/expected.py qemu "$out/qemu" "$out/iasl" "$out/show"
+
+# The value for switching off: the same as acpiexec evaluates.
+# shellcheck disable=SC2086
+clang $flags $sanitize -O1 src/*.c tests/fake.c tests/off.c -o "$out/off"
+python3 -I tests/off.py "$out/off" "$out/exec" "$out/qemu"
 
 # The same tables, broken. All counts are in build/tables/broken.txt.
 # shellcheck disable=SC2086
