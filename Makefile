@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-.PHONY: check test kernel boot clean
+.PHONY: check test kernel boot compare clean
 
 # Everything except the virtual machine.
 check: test kernel
@@ -15,6 +15,10 @@ kernel:
 # In QEMU with the loader of first-light. Needs /dev/kvm; tools/boot.sh tcg does not.
 boot:
 	tools/boot.sh kvm
+
+# Machines with different CPUs and devices: what the kernel finds and what QEMU says is there.
+compare:
+	tools/compare.sh kvm
 
 clean:
 	rm -rf build first-light/build/who-is-there

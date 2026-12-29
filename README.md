@@ -27,7 +27,27 @@ What is to be tried and how: [plan.md](docs/plan.md).
 
 ## From trying
 
-- PCI in a machine with 10 functions, two of them behind a second root: to follow the bridges from bus 0 asks 71 places and misses these two. To ask all buses, and the functions 1 to 7 only where function 0 says that there are more, asks 8199 places and finds all, as does asking all 65536.
+13 machines of QEMU with different CPUs and devices, with KVM. What the kernel finds is compared with what QEMU says from outside ([list](tools/compare.py)).
+
+CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
+
+- The entries of the MADT with the flag "enabled": exactly the CPUs that are there.
+- All entries of the MADT: too many as soon as the machine has places for CPUs that are not there. With 3 CPUs in 8 places it is 5 too many. In the tables of QEMU, version 3 of the MADT, the flags of these entries are 0.
+- To start all others with one message, without any table: exactly the CPUs that are there. The last one had reported 10.4 to 10.6 ms after the first message, 10 ms of it are the wait that belongs to the start.
+- To start each number of the table by itself: the same. An empty place does not answer, so each one costs the whole limit in time.
+
+PCI, 4 to 15 functions:
+
+| way | asked | time | misses |
+|---|---|---|---|
+| all buses, all places | 65536 | 0.8 to 1.4 s through memory, 1.7 to 2.0 s through ports | nothing |
+| all buses, functions 1 to 7 only if function 0 says so | 8199 to 8206 | 0.09 to 0.14 s, 0.17 to 0.24 s | a function without a function 0 |
+| from bus 0 along the bridges | 39 to 263 | 0.6 to 5.3 ms, 0.9 to 7.3 ms | the same, and all that is behind a second root |
+
+- A function without a function 0 is against the rules of PCI, QEMU allows it.
+- Ids, classes, addresses and sizes are the same as QEMU says, and the same through ports and through memory.
+
+The times are from single starts while other things ran, final ones follow.
 
 ## To repeat
 
@@ -38,6 +58,7 @@ git submodule update --init
 make check                 # library and its tests, build of the kernel
 make boot                  # the kernel in QEMU
 tools/boot.sh tcg          # the same without KVM
+make compare               # 13 machines, compared with what QEMU says, about 4 minutes
 ```
 
 GPL-2.0-or-later.
