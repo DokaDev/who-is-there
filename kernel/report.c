@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "report.h"
 
+#include "aml.h"
 #include "apic.h"
 #include "clock.h"
 #include "cpu.h"
@@ -201,4 +202,22 @@ void report_pci(void) {
     report_access(&pci_ports);
     if (pci_memory())
         report_access(pci_memory());
+}
+
+/* Off */
+
+void report_off(void) {
+    uint32_t count;
+    const struct acpi_table *aml = firmware_aml(&count);
+    struct acpi_off off;
+    if (acpi_off_by_letters(aml, count, &off))
+        print("off way=letters table=%lx offset=%u pm1a=%u pm1b=%u\n", off.table, off.offset, off.pm1a,
+              off.pm1b);
+    else
+        print("off way=letters not found\n");
+    if (acpi_off_by_bytes(aml, count, &off))
+        print("off way=bytes table=%lx offset=%u pm1a=%u pm1b=%u\n", off.table, off.offset, off.pm1a,
+              off.pm1b);
+    else
+        print("off way=bytes not found\n");
 }

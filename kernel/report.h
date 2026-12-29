@@ -11,4 +11,7 @@ void report_cpus(void);
 
 void report_pci(void);
 
+/* The value for switching off, by each way. */
+void report_off(void);
+
 #endif

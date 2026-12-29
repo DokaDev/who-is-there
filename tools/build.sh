@@ -13,7 +13,7 @@ fi
 "$root/dev" make -s -C kernel -j2
 out=$loader/build/who-is-there
 mkdir -p "$out"
-cp "$root/build/kernel/kernel.elf" "$root"/tools/*.py "$out/"
+cp "$root/build/kernel/kernel.elf" "$root/tools/machine.py" "$root/tools/compare.py" "$out/"
 cd "$loader"
 ./dev sh -c 'zig build loader &&
     tools/mkimage.sh build/who-is-there/boot.img zig-out/bin/BOOTX64.efi build/who-is-there/kernel.elf'

@@ -22,4 +22,7 @@ void firmware_print_remarks(void);
 const struct acpi_madt *firmware_madt(void);
 const struct acpi_fadt *firmware_fadt(void);
 
+/* The tables with AML: the DSDT first, then every SSDT. The count is 0 if there is no DSDT. */
+const struct acpi_table *firmware_aml(uint32_t *count);
+
 #endif

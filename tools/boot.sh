@@ -6,8 +6,11 @@
 #     cpus            only the CPUs
 #     pci             only PCI
 #     x2              the first CPU calls the others with numbers of 32 bits, also if the firmware did not
+#     measure         times instead of finds, see tools/measure.py
 #     page-fault      ends in the report of a page fault
 #     run-over        the stack runs over its end: a double fault
+#     off             switches the machine off, with the value from _S5_ as the way "bytes" finds it. With the
+#                     word "letters" as well by that way. It is QEMU that says whether it went off
 #     reset           starts the machine again through the register in the FADT. It is QEMU that says whether it
 #                     did, and then ends
 #     triple-fault    starts it again by an exception without a handler. With tcg only

@@ -36,6 +36,8 @@ static struct acpi_pci_range ranges[MOST_RANGES];
 static struct acpi_mcfg mcfg = {.ranges = ranges, .room = MOST_RANGES};
 static bool has_mcfg;
 static bool has_tables;
+static struct acpi_table aml[MOST_TABLES];
+static uint32_t aml_count;
 
 static void print_table(const struct acpi_table *table) {
     print("table %.*s address=%lx length=%u revision=%u sum=%s\n", 4, table->signature, table->address,
@@ -58,6 +60,11 @@ static void check_room(const char *what, uint32_t count, uint32_t room) {
         panic("%u %s, room for %u", count, what, room);
 }
 
+static bool is_ssdt(const struct acpi_table *table) {
+    const char *s = table->signature;
+    return s[0] == 'S' && s[1] == 'S' && s[2] == 'D' && s[3] == 'T';
+}
+
 static void print_register(const char *name, const struct acpi_register *r) {
     if (r->address)
         print(" %s=%u:%lx", name, r->space, r->address);
@@ -66,6 +73,7 @@ static void print_register(const char *name, const struct acpi_register *r) {
 void firmware_read(uint64_t rsdp) {
     remarks.count = remarks_printed = 0;
     has_madt = has_fadt = has_mcfg = false;
+    aml_count = 0;
     has_tables = acpi_find_tables(&physical_memory, rsdp, &tables, &remarks);
     if (!has_tables)
         return;
@@ -75,6 +83,12 @@ void firmware_read(uint64_t rsdp) {
     check_room("CPUs", madt.cpu_count, madt.cpu_room);
     table = acpi_get_table(&tables, "FACP", &remarks);
     has_fadt = table && acpi_read_fadt(table, &fadt, &remarks);
+    if (has_fadt && acpi_find_dsdt(&physical_memory, &fadt, &aml[0], &remarks)) {
+        aml_count = 1;
+        for (uint32_t i = 0; i < tables.count && aml_count < MOST_TABLES; i++)
+            if (is_ssdt(&table_list[i]))
+                aml[aml_count++] = table_list[i];
+    }
     table = acpi_get_table(&tables, "MCFG", &remarks);
     has_mcfg = table && acpi_read_mcfg(table, &mcfg, &remarks);
     check_room("ranges for PCI", mcfg.count, mcfg.room);
@@ -88,6 +102,8 @@ void firmware_print(void) {
     } else {
         print("table none\n");
     }
+    if (aml_count)
+        print_table(&aml[0]);
     if (has_madt)
         print("madt local_apic=%lx cpus=%u ioapics=%u\n", madt.local_apic, madt.cpu_count, madt.ioapic_count);
     if (has_fadt) {
@@ -114,3 +130,8 @@ void firmware_map_pci(void) {
 const struct acpi_madt *firmware_madt(void) { return has_madt ? &madt : nullptr; }
 
 const struct acpi_fadt *firmware_fadt(void) { return has_fadt ? &fadt : nullptr; }
+
+const struct acpi_table *firmware_aml(uint32_t *count) {
+    *count = aml_count;
+    return aml;
+}

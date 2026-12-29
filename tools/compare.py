@@ -12,7 +12,7 @@ import argparse
 import collections
 import sys
 
-from machine import ACCEL, ENDS, HERE, SUCCESS, Failure, Machine
+from machine import ACCEL, HERE, SUCCESS, Failure, Machine
 
 # CPUs and functions on PCI that the options ask for: known without asking anybody. `different` has the ways
 # that are expected not to find exactly what is there: (missing, too much). `order` is for the kernel, to leave
@@ -43,10 +43,11 @@ MACHINES = {
                          "-device CPU,socket-id=299,core-id=0,thread-id=0", 4, 5, {"table-all": (0, 296)}, "cpus"),
     # The first CPU uses 32 bits for the numbers, the others still 8.
     "mixed": Shape("-smp 6,sockets=2,cores=3,threads=1", 6, 4, {}, "cpus,x2"),
-    # Function 0 with more functions, and numbers left out between them.
+    # Function 0 with more functions, and numbers left out between them. The display has a prefetchable base
+    # address with 32 bits.
     "first-bus": Shape("-device virtio-rng-pci,bus=pcie.0,addr=4.0,multifunction=on "
                        "-device virtio-rng-pci,bus=pcie.0,addr=4.3 -device qemu-xhci,bus=pcie.0,addr=4.7 "
-                       "-device e1000e,bus=pcie.0 -device pci-serial,bus=pcie.0", 1, 9),
+                       "-device e1000e,bus=pcie.0 -device pci-serial,bus=pcie.0 -device VGA,bus=pcie.0", 1, 10),
     # A switch behind a root port, an old bus with another one behind it, and a port with nothing.
     "bridges": Shape("-device pcie-root-port,id=a,chassis=1,bus=pcie.0 -device x3130-upstream,id=b,bus=a "
                      "-device xio3130-downstream,id=c,bus=b,chassis=2 -device virtio-rng-pci,bus=c "
@@ -71,6 +72,9 @@ MACHINES = {
                  "-device pcie-root-port,id=f,bus=e,chassis=4 -device virtio-net-pci,bus=f", 4, 16,
                  {"table-all": (0, 2), **{way: (2, 0) for way in BRIDGES}}),
     "reset": Shape("", 1, 4, {}, "reset"),
+    "off-letters": Shape("", 1, 4, {}, "off,letters"),
+    "off-bytes": Shape("", 1, 4, {}, "off"),
+    "old-off": Shape("-machine pc", 1, 4, {}, "off"),
     # An older machine, without registers of PCI in memory. Host bridge, ISA bridge, IDE, power.
     "old": Shape("-machine pc -smp 2", 2, 4),
     "old-second-root": Shape("-machine pc -device pxb,id=a,bus_nr=128,bus=pci.0 -device e1000,bus=a", 1, 7,
@@ -206,8 +210,9 @@ class Comparison:
                 log.parent.mkdir(exist_ok=True)
                 log.write_text("\n".join(machine.lines) + "\n")
         lines = machine.lines
-        if self.shape.order in ENDS:
-            self.line(self.shape.order, {machine.expected_end()}, [machine.end()])
+        if machine.expected_end() != SUCCESS:
+            found = [line for line in lines if line.startswith("off way=")]
+            self.line("end", {machine.expected_end()}, [machine.end()], "; ".join(found))
             return
         if machine.end() != SUCCESS or len(machine.answers) != 2:
             self.wrong(f"QEMU ended with {machine.end()} after {len(machine.answers)} questions")

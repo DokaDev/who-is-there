@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "aml.h"
 #include "boot_info.h"
 #include "clock.h"
 #include "cpu.h"
@@ -38,6 +39,17 @@ static void print_rsdp(uint64_t address) {
     return *stop ? 0 : run_over(stop, depth + 1) + here[depth % 64];
 }
 
+/* Writes nothing if the value was not found: 0 is a value like others, and right in some machines. */
+[[noreturn]] static void switch_off(void) {
+    uint32_t count;
+    const struct acpi_table *aml = firmware_aml(&count);
+    struct acpi_off off;
+    if (!(order_has("letters") ? acpi_off_by_letters : acpi_off_by_bytes)(aml, count, &off))
+        panic("off: the value was not found");
+    print("off\n");
+    panic("off: %s", power_off(firmware_fadt(), off.pm1a, off.pm1b));
+}
+
 void kernel_main(const struct boot_info *info) {
     serial_init();
     exceptions_init();
@@ -68,6 +80,9 @@ void kernel_main(const struct boot_info *info) {
     firmware_read(info->rsdp_addr);
     firmware_print();
     firmware_map_pci();
+    report_off();
+    if (order_has("off"))
+        switch_off();
     if (order_has("reset")) {
         print("reset\n");
         panic("reset: %s", firmware_fadt() ? power_reset(firmware_fadt()) : "no FADT");

@@ -152,14 +152,6 @@ void pci_search(const struct pci_access *access, enum pci_search search, struct 
 /* The bits that stayed 0 are below the size, which is a power of two. */
 static uint32_t size_from(uint32_t answer) { return ~answer + 1; }
 
-static uint32_t try_ones(const struct pci_access *access, struct pci_place place, uint32_t offset,
-                         uint32_t ones, uint32_t old) {
-    access->write(place, offset, ones);
-    uint32_t answer = access->read(place, offset);
-    access->write(place, offset, old);
-    return answer;
-}
-
 enum pci_sizes pci_read_bases(const struct pci_access *access, const struct pci_function *function,
                               struct pci_base bases[static PCI_BASES]) {
     for (int i = 0; i < PCI_BASES; i++)
@@ -181,36 +173,48 @@ enum pci_sizes pci_read_bases(const struct pci_access *access, const struct pci_
         old[i] = access->read(place, BASE_0 + 4 * i);
     const uint32_t old_rom = access->read(place, rom_offset);
 
+    /* Both halves of an address with 64 bits have to be written before one is read, so all are written. Bit 0
+       of the ROM would switch it on. */
+    uint32_t answer[6] = {}, answer_rom = 0;
+    if (!leave_alone) {
+        for (unsigned i = 0; i < count; i++)
+            access->write(place, BASE_0 + 4 * i, 0xffffffff);
+        access->write(place, rom_offset, 0xfffff800);
+        for (unsigned i = 0; i < count; i++)
+            answer[i] = access->read(place, BASE_0 + 4 * i);
+        answer_rom = access->read(place, rom_offset);
+        for (unsigned i = 0; i < count; i++)
+            access->write(place, BASE_0 + 4 * i, old[i]);
+        access->write(place, rom_offset, old_rom);
+    }
+
     for (unsigned i = 0; i < count; i++) {
-        const uint32_t offset = BASE_0 + 4 * i;
         struct pci_base *base = &bases[i];
-        const uint32_t answer = leave_alone ? 0 : try_ones(access, place, offset, 0xffffffff, old[i]);
-        if (answer == 0 && old[i] == 0)
+        if (answer[i] == 0 && old[i] == 0)
             continue;
         if (old[i] & 1) {
             base->kind = PCI_IO;
             base->address = old[i] & 0xfffffffc;
             /* A device may leave the upper half at 0: there are only 65536 ports. */
-            base->size = answer ? size_from(answer & 0xfffffffc) & 0xffff : 0;
+            base->size = answer[i] ? size_from(answer[i] & 0xfffffffc) & 0xffff : 0;
             continue;
         }
         base->prefetchable = old[i] & 8;
         base->address = old[i] & 0xfffffff0;
         if ((old[i] & 6) != 4 || i + 1 == count) {
             base->kind = PCI_MEMORY_32;
-            base->size = size_from(answer & 0xfffffff0);
+            base->size = size_from(answer[i] & 0xfffffff0);
             continue;
         }
+        const uint64_t both = (uint64_t)answer[i + 1] << 32 | (answer[i] & 0xfffffff0);
         i++;
-        const uint32_t upper = leave_alone ? 0 : try_ones(access, place, offset + 4, 0xffffffff, old[i]);
         base->kind = PCI_MEMORY_64;
         base->address |= (uint64_t)old[i] << 32;
-        base->size = answer ? ~((uint64_t)upper << 32 | (answer & 0xfffffff0)) + 1 : 0;
+        base->size = both ? ~both + 1 : 0;
     }
-    /* Bit 0 of the ROM would switch it on. */
-    const uint32_t answer = leave_alone ? 0 : try_ones(access, place, rom_offset, 0xfffff800, old_rom);
-    if (answer & 0xfffff800)
-        bases[6] = (struct pci_base){PCI_ROM, false, old_rom & 0xfffff800, size_from(answer & 0xfffff800)};
+    if (answer_rom & 0xfffff800)
+        bases[6] =
+            (struct pci_base){PCI_ROM, false, old_rom & 0xfffff800, size_from(answer_rom & 0xfffff800)};
 
     if (leave_alone)
         return PCI_SIZES_LEFT_ALONE;

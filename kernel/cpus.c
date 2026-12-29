@@ -81,7 +81,8 @@ void others_main(uint32_t ticket) {
 }
 
 bool cpus_prepare(void) {
-    low = physical_take_low(LOW_PAGES * PAGE, 1 << 20);
+    /* The number of the page goes into the message, and from A0h on they are reserved. */
+    low = physical_take_low(LOW_PAGES * PAGE, 0xa0000);
     if (!low)
         return false;
     uint8_t *page = physical_pointer(low);
