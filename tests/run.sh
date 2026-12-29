@@ -17,11 +17,19 @@ for file in src/*.c; do
     clang $flags -O2 -ffreestanding -c "$file" -o "$out/$(basename "$file" .c).o"
 done
 
+# Cases made by hand.
 # shellcheck disable=SC2086
-clang $flags $sanitize -O1 src/*.c tests/fake.c tests/main.c tests/tables.c tests/madt.c \
-    tests/fadt.c tests/others.c -o "$out/by-hand"
+clang $flags $sanitize -O1 src/*.c tests/fake.c tests/main.c tests/tables.c tests/madt.c tests/fadt.c \
+    tests/others.c -o "$out/by-hand"
 "$out/by-hand"
 
+# The tables of QEMU: the same as iasl reads.
 # shellcheck disable=SC2086
 clang $flags $sanitize -O1 src/*.c tests/fake.c tests/show.c -o "$out/show"
 python3 -I tests/expected.py "$out/qemu" "$out/iasl" "$out/show"
+
+# The same tables, broken. All counts are in build/tables/broken.txt.
+# shellcheck disable=SC2086
+clang $flags $sanitize -O2 src/*.c tests/fake.c tests/broken.c -o "$out/broken"
+"$out/broken" "$out/qemu" > "$out/broken.txt"
+grep -E '^(machine|all) ' "$out/broken.txt"

@@ -38,8 +38,11 @@ void fake_forget(struct fake *fake); /* frees all views */
 
 /* Sets the byte at `at` so that `length` bytes add up to 0. */
 void set_sum(uint8_t *bytes, uint32_t length, uint32_t at);
+/* All checksums of a table right again, as far as the length in it allows it. "RSDP" has two. */
+void repair_sums(const char *name, uint8_t *bytes, uint32_t size);
 void put32(uint8_t *at, uint32_t value);
 void put64(uint8_t *at, uint64_t value);
+uint32_t get32_at(const uint8_t *at);
 
 /* A table with a header, a length and a right checksum around `body`. */
 uint8_t *fake_table(struct fake *fake, uint64_t address, const char *signature, uint8_t revision,
@@ -96,5 +99,9 @@ void read_everything(const struct memory *memory, uint64_t rsdp, struct everythi
 /* All values but the remarks, one call for each line, in the same order every time. */
 typedef void visitor(void *context, const char *what, const uint64_t *values, uint32_t count);
 void visit_everything(const struct everything *all, visitor *visit, void *context);
+
+/* Reads the machine at MACHINE_RSDP. The hash is over all values but the length, the version and the checksum
+   of a table, and not over the remarks. */
+uint64_t read_and_hash(struct fake *fake, struct everything *all);
 
 #endif

@@ -17,8 +17,10 @@
    - an entry with a length of 0 or 1, or one that goes over the end: where the next one begins is then not
      known. The entries before it are used, nothing after it is.
    - an entry too short for its type: left out. Longer than its type: used.
-   - the same address twice, a table that names itself or the way to it: the second one is left out
+   - the same table twice in the root table, a root table that names itself, the other one or the RSDP: left
+   out
    - two tables of a kind of which there may be one: the first one is used
+   - interrupt controllers, overrides and PCI ranges that are there twice or overlap: all are in the list
    - reserved bits that are set, values that the specification does not have: used as they are
 
    Every remark goes into the list of the caller. If nothing is remarked the table keeps all rules that are

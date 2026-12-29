@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+static uint32_t least(uint32_t a, uint32_t b) { return a < b ? a : b; }
+
 static void *must(void *allocated) {
     if (!allocated) {
         fputs("out of memory\n", stderr);
@@ -98,6 +100,24 @@ void put64(uint8_t *at, uint64_t value) {
     put32(at + 4, (uint32_t)(value >> 32));
 }
 
+void repair_sums(const char *name, uint8_t *bytes, uint32_t size) {
+    if (strcmp(name, "RSDP") == 0) {
+        if (size >= 20)
+            set_sum(bytes, 20, 8);
+        uint32_t length = size >= 36 ? least(get32_at(bytes + 20), size) : 0;
+        if (length > 32)
+            set_sum(bytes, length, 32);
+    } else if (size >= 10) {
+        uint32_t length = least(get32_at(bytes + 4), size);
+        if (length >= 10)
+            set_sum(bytes, length, 9);
+    }
+}
+
+uint32_t get32_at(const uint8_t *at) {
+    return at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24;
+}
+
 uint8_t *fake_table(struct fake *fake, uint64_t address, const char *signature, uint8_t revision,
                     const void *body, uint32_t body_size) {
     uint32_t length = 36 + body_size;
@@ -152,7 +172,7 @@ void fake_machine(struct fake *fake, const struct file *files, uint32_t count, b
     }
     /* QEMU's test sets the addresses in the FADT to 0 before it writes the file. */
     for (uint32_t i = 0; i < count; i++) {
-        if (!is(&files[i], "FACP"))
+        if (!is(&files[i], "FACP") || files[i].size < 44)
             continue;
         uint8_t *fadt = fake_piece(fake, machine_address(i))->bytes;
         put32(fadt + 36, facs);
@@ -214,8 +234,6 @@ void read_everything(const struct memory *memory, uint64_t rsdp, struct everythi
     table = acpi_get_table(&all->tables, "SRAT", remarks);
     all->have_srat = table && acpi_read_srat(table, &all->srat, remarks);
 }
-
-static uint32_t least(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
 void visit_everything(const struct everything *all, visitor *visit, void *context) {
 #define VISIT(what, ...)                                                                                     \
@@ -288,4 +306,26 @@ void visit_everything(const struct everything *all, visitor *visit, void *contex
     }
 #undef REGISTER
 #undef VISIT
+}
+
+/* A hash is enough to see that something is different. */
+static void add_value(void *context, const char *what, const uint64_t *values, uint32_t count) {
+    uint64_t *hash = context;
+    if (strcmp(what, "table") == 0)
+        count = 1; /* the letters */
+    if (strcmp(what, "dsdt") == 0)
+        count = 1; /* the address */
+    for (const char *c = what; *c; c++)
+        *hash = (*hash ^ (uint8_t)*c) * 0x100000001b3;
+    for (uint32_t i = 0; i < count; i++) {
+        for (int k = 0; k < 64; k += 8)
+            *hash = (*hash ^ (uint8_t)(values[i] >> k)) * 0x100000001b3;
+    }
+}
+
+uint64_t read_and_hash(struct fake *fake, struct everything *all) {
+    uint64_t hash = 0xcbf29ce484222325;
+    read_everything(&fake->memory, MACHINE_RSDP, all);
+    visit_everything(all, add_value, &hash);
+    return hash;
 }
