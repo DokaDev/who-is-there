@@ -3,17 +3,18 @@
 """How long each way takes, over several starts of the machine.
 
 Runs on the host: tools/measure.py [kvm|tcg] [STARTS] [QEMU OPTIONS]
-Without options a machine with 4 CPUs. In each start the kernel takes every way many times and prints the least,
-the median, the ninth of ten and the most. Here the median of the medians, the lowest and the highest of them, and
-the most of all: if the medians are far apart, other things on the server had a part in it. BOOT_LOCK as in
-tools/compare.sh.
+Without options a machine with 4 CPUs. In each start the kernel takes every way many times and prints the first,
+the least, the median, the ninth of ten and the most. Here the median of the first ones, the median of the medians, the
+lowest and the highest of them, and the most of all: if the medians are far apart, other things on the server had a
+part in it. BOOT_LOCK as in tools/compare.sh.
+A kernel goes the way that it has chosen once while it starts, so the first time is what it takes there. It is no cold
+start: what came before it in the same start of the machine has filled caches.
 call-all and call-each are from the first "start" to the last report, call-one is from INIT to the report of one
 CPU, with a wait of 10 ms after INIT and with none.
 names is reading all names of AML without running it, and off-names needs them. run-start is all that aml_start runs.
 It can be called once only, so there is one time for each start of the machine, and RUNNING times as many starts for
 all that runs AML. run-ask is asking all devices for what the order "run" prints, without printing. run-ask and off-run
-need run-start before them. run-start is the time of a first time, the medians of the others are those of repeated
-ones. A first time takes longer, above all with TCG, so these two do not compare one to one.
+need run-start before them.
 """
 import collections
 import fcntl
@@ -59,13 +60,14 @@ def main():
         for _ in range(times):
             for result in start(accel, order, words or ["-smp", "4"]):
                 results[result["what"]].append(result)
-    print(f"{accel}\n\n| way | found | starts | times in a start | median | lowest and highest median | most |")
-    print("|---|---|---|---|---|---|---|")
+    print(f"{accel}\n\n| way | found | starts | times in a start | first | median | lowest and highest median | most |")
+    print("|---|---|---|---|---|---|---|---|")
     for what, each in results.items():
         medians = sorted(int(result["median"]) for result in each)
+        first = statistics.median_low(int(result["first"]) for result in each)
         if len({(result["found"], result["times"]) for result in each}) != 1:
             sys.exit(f"{what}: not the same in every start")
-        print(f"| {what} | {each[0]['found']} | {len(each)} | {each[0]['times']} "
+        print(f"| {what} | {each[0]['found']} | {len(each)} | {each[0]['times']} | {readable(first)} "
               f"| {readable(statistics.median_low(medians))} | {readable(medians[0])} to {readable(medians[-1])} "
               f"| {readable(max(int(result['most']) for result in each))} |")
 

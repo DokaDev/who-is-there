@@ -18,6 +18,7 @@ static struct pci_function functions[1024];
 
 /* Sorts the samples. `found` is what the way has found each time. */
 static void print_samples(const char *what, const char *part, uint32_t count, uint32_t found) {
+    const uint64_t first = samples[0];
     for (uint32_t i = 1; i < count; i++) {
         const uint64_t sample = samples[i];
         uint32_t at = i;
@@ -26,9 +27,10 @@ static void print_samples(const char *what, const char *part, uint32_t count, ui
         samples[at] = sample;
     }
     const uint64_t million = 1000000, per_ms = clock_ticks_per_ms();
-    print("measure what=%s%s times=%u found=%u least=%lu median=%lu ninth=%lu most=%lu\n", what, part, count,
-          found, samples[0] * million / per_ms, samples[count / 2] * million / per_ms,
-          samples[(uint64_t)count * 9 / 10] * million / per_ms, samples[count - 1] * million / per_ms);
+    print("measure what=%s%s times=%u found=%u first=%lu least=%lu median=%lu ninth=%lu most=%lu\n", what,
+          part, count, found, first * million / per_ms, samples[0] * million / per_ms,
+          samples[count / 2] * million / per_ms, samples[(uint64_t)count * 9 / 10] * million / per_ms,
+          samples[count - 1] * million / per_ms);
 }
 
 /* A count that changes from one time to the next would make the times mean different things. */
@@ -183,6 +185,8 @@ void measure(uint64_t rsdp) {
         samples[i] = read_tsc() - begin;
     }
     print_samples("cpuid", "", MOST_SAMPLES, 1);
+    firmware_map_pci();
+    names_add_roots();
     measure_calls();
     measure_pci(&pci_ports);
     if (pci_memory())

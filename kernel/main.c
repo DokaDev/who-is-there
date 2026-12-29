@@ -103,6 +103,11 @@ void kernel_main(const struct boot_info *info) {
     if (order_has("no-madt") || order_has("no-enabled") || order_has("not-listed") ||
         order_has("low-reset") || order_has("no-smi"))
         spoil_tables(info->rsdp_addr);
+    /* Before anything is looked for, so that the first time of each way is the first one. */
+    if (order_has("measure") && !order_has("run")) {
+        measure(info->rsdp_addr);
+        leave(true);
+    }
     firmware_read(info->rsdp_addr);
     const bool all_names = names_read();
     firmware_print();
@@ -118,10 +123,7 @@ void kernel_main(const struct boot_info *info) {
     if (order_has("reset"))
         reset();
     if (order_has("measure")) {
-        if (order_has("run"))
-            measure_running();
-        else
-            measure(info->rsdp_addr);
+        measure_running();
         leave(true);
     }
     const bool cpus = order_has("cpus"), pci = order_has("pci"), run = order_has("run");
