@@ -26,7 +26,7 @@ clang $flags $sanitize -O1 src/*.c tests/fake.c tests/main.c tests/tables.c test
 # The tables of QEMU: the same as iasl reads.
 # shellcheck disable=SC2086
 clang $flags $sanitize -O1 src/*.c tests/fake.c tests/show.c -o "$out/show"
-python3 -I tests/expected.py "$out/qemu" "$out/iasl" "$out/show"
+python3 -I tests/expected.py qemu "$out/qemu" "$out/iasl" "$out/show"
 
 # The same tables, broken. All counts are in build/tables/broken.txt.
 # shellcheck disable=SC2086

@@ -37,13 +37,10 @@ static void add_cpu(struct acpi_srat *srat, struct acpi_cpu_domain cpu, const st
                     uint32_t offset, struct acpi_remarks *remarks) {
     uint32_t kept = srat->count < srat->room ? srat->count : srat->room;
     for (uint32_t i = 0; i < kept; i++) {
-        struct acpi_cpu_domain *old = &srat->cpus[i];
+        const struct acpi_cpu_domain *old = &srat->cpus[i];
         if (old->apic_id != cpu.apic_id)
             continue;
-        if (old->enabled && cpu.enabled)
-            remark_in(remarks, old->domain == cpu.domain ? ACPI_TWICE : ACPI_DIFFERENT, table, offset);
-        else if (cpu.enabled)
-            *old = cpu;
+        remark_in(remarks, old->domain == cpu.domain ? ACPI_TWICE : ACPI_DIFFERENT, table, offset);
         return;
     }
     if (srat->count < srat->room)
@@ -89,10 +86,10 @@ bool acpi_read_srat(const struct acpi_table *table, struct acpi_srat *srat, stru
             continue;
         }
         uint32_t flags = get32(bytes + flags_at);
-        cpu.enabled = flags & CPU_ENABLED;
         if (flags & ~(uint32_t)CPU_ENABLED)
             remark_in(remarks, ACPI_RESERVED, table, entry.offset + flags_at);
-        add_cpu(srat, cpu, table, entry.offset, remarks);
+        if (flags & CPU_ENABLED)
+            add_cpu(srat, cpu, table, entry.offset, remarks);
     }
     return true;
 }

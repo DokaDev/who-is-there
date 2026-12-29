@@ -62,7 +62,9 @@ static void check_register(const struct reader *reader, const struct acpi_regist
         return;
     if (found->space > ACPI_IN_PCI)
         remark_in(reader->remarks, ACPI_VALUE, reader->table, offset);
-    else if (found->space == ACPI_IN_PORTS && found->address > UINT16_MAX)
+    /* Below 1 MiB is ordinary memory. Real tables have the port 0xcf9 there and call it memory. */
+    else if ((found->space == ACPI_IN_PORTS && found->address > UINT16_MAX) ||
+             (found->space == ACPI_IN_MEMORY && found->address < 0x100000))
         remark_in(reader->remarks, ACPI_BAD_ADDRESS, reader->table, offset);
 }
 

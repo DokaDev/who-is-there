@@ -37,7 +37,7 @@ enum acpi_problem {
     ACPI_SHORT,        /* the table is shorter than its version has to be */
     ACPI_CHECKSUM,     /* the bytes do not add up to 0 */
     ACPI_NO_ADDRESS,   /* an address is 0 where one has to be */
-    ACPI_BAD_ADDRESS,  /* an address that cannot be right: not aligned, or no such port */
+    ACPI_BAD_ADDRESS,  /* an address that cannot be right: not aligned, no such port, ordinary memory */
     ACPI_NAMES_ITSELF, /* the table names itself or a table on the way to it */
     ACPI_TWICE,        /* something is there twice and may be there once */
     ACPI_DIFFERENT,    /* two places say different things about the same */
@@ -233,7 +233,6 @@ bool acpi_read_hpet(const struct acpi_table *table, struct acpi_hpet *hpet, stru
 struct acpi_cpu_domain {
     uint32_t apic_id;
     uint32_t domain;
-    bool enabled; /* if not, the entry says nothing */
 };
 
 struct acpi_srat {
@@ -242,7 +241,7 @@ struct acpi_srat {
     uint32_t count;
 };
 
-/* The caller sets the list and its room. */
+/* The caller sets the list and its room. Entries that are not enabled say nothing and are left out. */
 bool acpi_read_srat(const struct acpi_table *table, struct acpi_srat *srat, struct acpi_remarks *remarks);
 
 #endif

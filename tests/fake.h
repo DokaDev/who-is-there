@@ -56,6 +56,9 @@ struct file {
 
 bool file_read(struct file *file, const char *path);
 
+/* A machine whose root table names one table, which is as it is in the file. */
+void fake_one_table(struct fake *fake, const struct file *file);
+
 /* A whole machine around tables that are given as files: they lie at machine_address(i), the root tables name
    all but the DSDT and the FACS, those are named by the FADT. With `old` the RSDP is of version 0 and there
    is no XSDT, which is what QEMU makes for its machine "pc". */

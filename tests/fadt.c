@@ -188,6 +188,10 @@ static void off_and_reset(void) {
     look();
     CHECK(all.fadt.can_reset);
     REMARKS(&all, ACPI_VALUE);
+    /* A port that is called memory, as two real machines have it. */
+    put_register(fadt + 116, ACPI_IN_MEMORY, 0, 0xcf9);
+    look();
+    REMARKS(&all, ACPI_BAD_ADDRESS, ACPI_VALUE);
     /* The register is there and the flag says that it is not to be used. */
     put_register(fadt + 116, ACPI_IN_PORTS, 8, 0xcf9);
     put32(fadt + 112, 0);

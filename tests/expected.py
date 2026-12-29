@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Compare what the library says about the tables of QEMU with what iasl reads in them, and the number of CPUs
-# with the command line that QEMU's own test gave the machine. Runs in the container:
-#   python3 -I tests/expected.py build/tables/qemu build/tables/iasl build/tables/show
+# Compare what the library says about tables with what iasl reads in them. Runs in the container:
+#   python3 -I tests/expected.py qemu build/tables/qemu build/tables/iasl build/tables/show
+#   python3 -I tests/expected.py real build/real/machines build/tables/iasl-real build/tables/show
+# qemu: also the number of CPUs with the command line that QEMU's own test gave the machine.
+# real: the machines that tools/real/take-apart.py made. Also counts the remarks of the library on all of their
+# tables, AML too.
+import collections
 import pathlib
 import re
 import shutil
@@ -63,14 +67,30 @@ def madt(parts, _):
     yield "madt.local_apic", [number(top["Local Apic Address"])]
     yield "madt.has_8259", [number(top["Flags (decoded below)"]) & 1]
     cpus, ioapics, overrides = [], [], []
+
+    def add(cpu, everyone):
+        """The rule for a CPU that is named more than once, as it is written in src/acpi.h."""
+        on = cpu[2] or cpu[3]
+        if cpu[0] == everyone:
+            return
+        for old in cpus:
+            if old[0] != cpu[0]:
+                continue
+            if on and not (old[2] or old[3]):
+                old[1:4] = cpu[1:4]
+            old[4] |= cpu[4]
+            old[5] |= cpu[5]
+            return
+        cpus.append(cpu)
+
     for entry in parts[1:]:
         kind = number(entry["Subtable Type"])
         if kind == 0:
             flags = number(entry["Flags (decoded below)"])
-            cpus.append([number(entry["Local Apic ID"]), number(entry["Processor ID"]), flags & 1, flags >> 1 & 1, 1, 0])
+            add([number(entry["Local Apic ID"]), number(entry["Processor ID"]), flags & 1, flags >> 1 & 1, 1, 0], 0xFF)
         elif kind == 9:
             flags = number(entry["Flags (decoded below)"])
-            cpus.append([number(entry["Processor x2Apic ID"]), number(entry["Processor UID"]), flags & 1, flags >> 1 & 1, 0, 1])
+            add([number(entry["Processor x2Apic ID"]), number(entry["Processor UID"]), flags & 1, flags >> 1 & 1, 0, 1], 0xFFFFFFFF)
         elif kind == 1:
             ioapics.append([number(entry["I/O Apic ID"]), number(entry["Address"]), number(entry["Interrupt"])])
         elif kind == 2:
@@ -81,7 +101,7 @@ def madt(parts, _):
     yield "madt.counts", [len(cpus), len(ioapics), len(overrides)]
 
 
-def fadt(_, found):
+def fadt(_, found, as_they_are=False):
     at = {offset: value for offset, _, value in found}
 
     def value(offset):
@@ -93,8 +113,14 @@ def fadt(_, found):
     def twice(old, length, new):
         return register(new) if value(new + 4) else [1, value(length) * 8, 0, 0, value(old)]
 
-    yield "fadt.dsdt", [DSDT, 0]
-    yield "fadt.facs", [FACS, 0]
+    def addresses(old, new, filled_in):
+        if not as_they_are:
+            return [filled_in, 0]
+        first = value(new) or value(old)
+        return [first, value(old) if value(old) != first else 0]
+
+    yield "fadt.dsdt", addresses(40, 140, DSDT)
+    yield "fadt.facs", addresses(36, 132, FACS)
     yield "fadt.sci", [value(46)]
     yield "fadt.smi", [value(48), value(52), value(53)]
     yield "fadt.flags", [value(112), value(109)]
@@ -104,7 +130,7 @@ def fadt(_, found):
     yield "fadt.pm1b_control", twice(68, 89, 184)
     yield "fadt.pm_timer", twice(76, 91, 208)
     yield "fadt.reset", register(116)
-    yield "fadt.can", [value(112) >> 10 & 1, value(128), value(112) >> 20 & 1]
+    yield "fadt.can", [value(112) >> 10 & 1 if value(120) else 0, value(128), value(112) >> 20 & 1]
     yield "fadt.sleep_control", register(244)
     yield "fadt.sleep_status", register(256)
 
@@ -138,7 +164,9 @@ def srat(parts, _):
             domain = number(entry["Proximity Domain"])
         else:
             continue
-        cpus.append([number(entry["Apic ID"]), domain, number(entry["Flags (decoded below)"]) & 1])
+        cpu = [number(entry["Apic ID"]), domain]
+        if number(entry["Flags (decoded below)"]) & 1 and cpu[0] not in (old[0] for old in cpus):
+            cpus.append(cpu)
     yield from (("srat.cpu", cpu) for cpu in cpus)
     yield "srat.count", [len(cpus)]
 
@@ -146,13 +174,55 @@ def srat(parts, _):
 READERS = {"APIC": madt, "FACP": fadt, "HPET": hpet, "MCFG": mcfg, "SRAT": srat}
 
 
-def main():
-    tables, work, show = (pathlib.Path(argument) for argument in sys.argv[1:4])
+def disassemble(work, copies):
+    """iasl on every file, a few at a time: one that it cannot read does not take the others with it."""
+    names = [path.name for path in copies]
+    for i in range(0, len(names), 50):
+        subprocess.run(["iasl", "-d", *names[i : i + 50]], cwd=work, capture_output=True)
+
+
+def say(show, arguments, *options):
+    """What the library says, as lists of lines, without the remarks, and the remarks as pairs."""
+    said, remarks = collections.defaultdict(list), collections.defaultdict(list)
+    for i in range(0, len(arguments), 500):
+        run = subprocess.run([show, *options, *arguments[i : i + 500]], check=True, capture_output=True, text=True)
+        for line in run.stdout.splitlines():
+            argument, rest = line.split(" ", 1)
+            if rest.startswith("remark "):
+                _, table, offset, problem = rest.split(" ", 3)
+                remarks[argument].append((table, int(offset), problem))
+            else:
+                said[argument].append(rest)
+    return said, remarks
+
+
+def lines(values):
+    return [" ".join([what, *(f"{value:x}" for value in line)]) for what, line in values]
+
+
+def differences(name, expected, said):
+    if said == expected:
+        return 0
+    print(f"{name}: differs from iasl")
+    for line in expected:
+        if line not in said:
+            print(f"  only iasl:    {line}")
+    for line in said:
+        if line not in expected:
+            print(f"  only library: {line}")
+    return 1
+
+
+def empty(work):
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+
+
+def qemu(tables, work, show):
     names = sorted(
         str(path.relative_to(tables)) for path in tables.glob("*/*") if path.name.split(".")[0] in DATA
     )
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
+    empty(work)
     copies, machines = {}, {}
     for name in names:
         copies[name] = work / (name.replace("/", "-") + ".dat")
@@ -160,17 +230,9 @@ def main():
         files = [tables / name]
         if "/FACP" in name:
             files += [files[0].with_name("FACS"), files[0].with_name("DSDT")]
-        machines[",".join(map(str, files))] = name
-    subprocess.run(
-        ["iasl", "-d", *(path.name for path in copies.values())], cwd=work, check=True, capture_output=True
-    )
-
-    said = {name: [] for name in names}
-    output = subprocess.run([show, *machines], check=True, capture_output=True, text=True).stdout
-    for line in output.splitlines():
-        machine, rest = line.split(" ", 1)
-        said[machines[machine]].append(rest)
-
+        machines[name] = ",".join(map(str, files))
+    disassemble(work, copies.values())
+    said, remarks = say(show, list(machines.values()))
     wrong = values = 0
     for name in names:
         machine, table = name.split("/")
@@ -179,25 +241,75 @@ def main():
         expected = [header(parts[0]), *READERS[table.split(".")[0]](parts, found)]
         if table.startswith("FACP"):
             expected += named_by_fadt(tables, machine)
-        expected = [" ".join([what, *(f"{value:x}" for value in line)]) for what, line in expected]
         values += len(expected)
-        if said[name] != expected:
+        wrong += differences(name, lines(expected), said[machines[name]])
+        for remark in remarks[machines[name]]:
             wrong += 1
-            print(f"{name}: differs from iasl")
-            for line in expected:
-                if line not in said[name]:
-                    print(f"  only iasl:    {line}")
-            for line in said[name]:
-                if line not in expected:
-                    print(f"  only library: {line}")
+            print(f"{name}: a remark: {remark}")
         if name in CPUS:
-            cpus = [line.split() for line in said[name] if line.startswith("madt.cpu ")]
+            cpus = [line.split() for line in said[machines[name]] if line.startswith("madt.cpu ")]
             got = (len(cpus), sum(cpu[3] == "1" for cpu in cpus))
             if got != CPUS[name]:
                 wrong += 1
                 print(f"{name}: {got} CPUs (places, on), the command line says {CPUS[name]}")
     print(f"expected: {len(names)} tables, {values} lines, {wrong} wrong")
-    sys.exit(1 if wrong or not names else 0)
+    return 1 if wrong or not names else 0
+
+
+def real(machines, work, show):
+    empty(work)
+    copies, tables = {}, []
+    for listing in sorted(machines.glob("*/tables.tsv")):
+        for row in listing.read_text().splitlines():
+            _, file, signature, _, origin, *_ = row.split("\t")
+            path = listing.with_name(file)
+            # The FACS is not named by a root table and has no checksum. Compiled AML has a new one.
+            if origin not in ("dump", "text") or signature in ("FACS", "RSDT", "XSDT") or signature.startswith("RSD"):
+                continue
+            if not path.is_file():
+                continue
+            tables.append((path, signature))
+            if signature in DATA:
+                copies[path] = work / f"{listing.parent.name}-{path.stem}.dat"
+                shutil.copyfile(path, copies[path])
+    disassemble(work, copies.values())
+    said, remarks = say(show, [str(path) for path, _ in tables], "-1")
+
+    wrong = values = unread = 0
+    counts, with_remark, seen = collections.Counter(), collections.defaultdict(set), collections.Counter()
+    for path, signature in tables:
+        machine = path.parent.name
+        seen[signature] += 1
+        for table, offset, problem in remarks[str(path)]:
+            if signature == "FACP" and table != "FACP":
+                continue  # the DSDT and the FACS are not in the played machine
+            counts[signature, problem] += 1
+            with_remark[signature, problem].add(machine)
+        if signature not in DATA:
+            continue
+        try:
+            found = list(fields(copies[path].with_suffix(".dsl")))
+            parts = entries(found)
+            options = {"as_they_are": True} if signature == "FACP" else {}
+            expected = lines([header(parts[0]), *READERS[signature](parts, found, **options)])
+        except (OSError, KeyError, ValueError, IndexError) as error:
+            unread += 1
+            print(f"{machine} {path.name}: not compared, iasl gives no {error!r}")
+            continue
+        # Whether the checksum is right is counted below and not a value here.
+        got = [" ".join(line.split()[:4] + ["1"]) if line.startswith("table ") else line for line in said[str(path)]]
+        values += len(expected)
+        wrong += differences(f"{machine} {path.name}", expected, got)
+    for (signature, problem), count in sorted(counts.items()):
+        places = len(with_remark[signature, problem])
+        print(f"remark {signature} of {seen[signature]} tables: {problem}: {count} on {places} machines")
+    print(f"real: {len(copies)} data tables, {values} lines, {wrong} wrong, {unread} not compared, {len(tables)} tables looked at")
+    return 1 if wrong or not tables else 0
+
+
+def main():
+    kind, *arguments = sys.argv[1:5]
+    sys.exit({"qemu": qemu, "real": real}[kind](*map(pathlib.Path, arguments)))
 
 
 main()

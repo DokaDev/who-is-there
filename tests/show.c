@@ -20,7 +20,8 @@ static void print(void *name, const char *what, const uint64_t *values, uint32_t
 
 int main(int count, char **names) {
     static struct everything all;
-    for (int i = 1; i < count; i++) {
+    bool alone = count > 1 && strcmp(names[1], "-1") == 0;
+    for (int i = alone ? 2 : 1; i < count; i++) {
         struct file files[16];
         uint32_t file_count = 0;
         struct fake fake;
@@ -32,7 +33,10 @@ int main(int count, char **names) {
             }
         }
         fake_start(&fake);
-        fake_machine(&fake, files, file_count, false);
+        if (alone)
+            fake_one_table(&fake, files);
+        else
+            fake_machine(&fake, files, file_count, false);
         read_everything(&fake.memory, MACHINE_RSDP, &all);
         visit_everything(&all, print, names[i]);
         for (uint32_t k = 0; k < all.remarks.count && k < all.remarks.room; k++) {

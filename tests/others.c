@@ -81,28 +81,28 @@ static void hpet(void) {
 #define X2APIC(id, domain, flags) 2, 24, 0, 0, domain, 1, 0, 0, id, 1, 0, 0, flags, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 /* clang-format on */
 
-static bool cpu(uint32_t i, uint32_t id, uint32_t domain, bool enabled) {
+static bool cpu(uint32_t i, uint32_t id, uint32_t domain) {
     const struct acpi_cpu_domain *at = &all.domains[i];
-    return i < all.srat.count && at->apic_id == id && at->domain == domain && at->enabled == enabled;
+    return i < all.srat.count && at->apic_id == id && at->domain == domain;
 }
 
 static void srat(void) {
     LOOK("SRAT", 3, SRAT_HEAD, APIC(1, 2, 3, 1), X2APIC(4, 5, 1), APIC(6, 7, 0, 0));
-    CHECK(all.have_srat && all.srat.count == 3);
-    CHECK(cpu(0, 1, 0x302, true) && cpu(1, 0x104, 0x105, true) && cpu(2, 6, 7, false));
+    CHECK(all.have_srat && all.srat.count == 2); /* the last one is not enabled */
+    CHECK(cpu(0, 1, 0x302) && cpu(1, 0x104, 0x105));
     NO_REMARKS(&all);
     /* Version 1 knows only the low byte of the domain. */
     LOOK("SRAT", 1, SRAT_HEAD, APIC(1, 2, 3, 1));
-    CHECK(cpu(0, 1, 2, true));
+    CHECK(cpu(0, 1, 2));
     LOOK("SRAT", 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     CHECK(!all.have_srat);
     REMARKS(&all, ACPI_SHORT);
     /* A CPU in two entries: the same domain, another one, and one that says nothing. */
     LOOK("SRAT", 3, SRAT_HEAD, APIC(1, 2, 0, 1), APIC(1, 2, 0, 1), APIC(1, 3, 0, 1), APIC(1, 4, 0, 0));
-    CHECK(all.srat.count == 1 && cpu(0, 1, 2, true));
+    CHECK(all.srat.count == 1 && cpu(0, 1, 2));
     REMARKS(&all, ACPI_TWICE, ACPI_DIFFERENT);
     LOOK("SRAT", 3, SRAT_HEAD, APIC(1, 4, 0, 0), APIC(1, 2, 0, 1));
-    CHECK(all.srat.count == 1 && cpu(0, 1, 2, true));
+    CHECK(all.srat.count == 1 && cpu(0, 1, 2));
     NO_REMARKS(&all);
     /* Too short, unknown, reserved bits, an end that is none. */
     LOOK("SRAT", 3, SRAT_HEAD, 0, 4, 1, 1, 9, 2, APIC(1, 2, 0, 3), 2, 0, APIC(5, 2, 0, 1));

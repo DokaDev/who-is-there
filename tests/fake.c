@@ -155,6 +155,16 @@ static bool is(const struct file *file, const char *signature) {
     return file->size >= 4 && memcmp(file->bytes, signature, 4) == 0;
 }
 
+void fake_one_table(struct fake *fake, const struct file *file) {
+    uint8_t rsdp[20] = "RSD PTR ", rsdt[4];
+    put32(rsdp + 16, MACHINE_RSDT);
+    set_sum(rsdp, 20, 8);
+    fake_add(fake, MACHINE_RSDP, rsdp, 20);
+    put32(rsdt, machine_address(0));
+    fake_table(fake, MACHINE_RSDT, "RSDT", 1, rsdt, 4);
+    fake_add(fake, machine_address(0), file->bytes, file->size);
+}
+
 void fake_machine(struct fake *fake, const struct file *files, uint32_t count, bool old) {
     uint8_t rsdt[4 * FAKE_PIECES], xsdt[8 * FAKE_PIECES];
     uint32_t named = 0, dsdt = 0, facs = 0;
@@ -300,7 +310,7 @@ void visit_everything(const struct everything *all, visitor *visit, void *contex
     if (all->have_srat) {
         for (uint32_t i = 0; i < least(all->srat.count, all->srat.room); i++) {
             const struct acpi_cpu_domain *cpu = &all->srat.cpus[i];
-            VISIT("srat.cpu", cpu->apic_id, cpu->domain, cpu->enabled);
+            VISIT("srat.cpu", cpu->apic_id, cpu->domain);
         }
         VISIT("srat.count", all->srat.count);
     }
