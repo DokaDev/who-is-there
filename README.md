@@ -66,7 +66,7 @@ PCI, 4 to 16 functions:
 
 The times are from single starts while other things ran, final ones follow.
 
-Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which is not run yet. If the list for the names is too small, what was cut off looks as if it were not there: with room for 100 names the first PCI root had 255 for its last bus in place of 127. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there.
+Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which the kernel does not run yet; the library does (below). If the list for the names is too small, what was cut off looks as if it were not there: with room for 100 names the first PCI root had 255 for its last bus in place of 127. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there.
 
 Reset through the register and the value that the FADT names: works, with KVM and TCG. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 
@@ -89,6 +89,7 @@ Tables of 785 real machines ([real-tables.md](docs/real-tables.md)):
 - 408 machines have more entries for CPUs than CPUs that are enabled, 241 have gaps between the numbers. To count entries, or to take the numbers from 0 up, would be wrong there.
 - 27 of 19,270 checksums are wrong, none in a table on CPUs, PCI or switching off.
 - 3 machines say that their reset register, a port, is in memory. Two of the kernels above write into ordinary memory then, three write nothing.
+- AML of 662 of them, run by the library with made-up registers and compared with the reference implementation: 885,841 answers and values are the same. What is not has a cause in the tables or in the way of comparing, but for one thing: 129 `_STA` on 12 machines need a register behind a bus with its own protocol, which is not built.
 
 ## To repeat
 

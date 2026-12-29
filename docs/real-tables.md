@@ -114,3 +114,32 @@ How far does reading go? 121,665 devices are not below an `If`:
 - What is in the table can still be changed by code that runs later. On A66DA0DE4D88 the first PCI root says 255 for its last bus, and 63 after its `_INI` has run.
 
 So the names say what may be there. Whether it is, and on most machines where a PCI begins, is known only after something has been run.
+
+## AML, run
+
+Commit `2d4dfbb`. The library loads the tables of a machine, runs what a kernel runs at the start (`_REG`, `_STA`, `_INI`), and then asks each device for `_STA`, `_CRS`, `_HID`, `_CID`, `_UID`, `_ADR`, `_BBN`, `_SEG`, `_PRT` and `_S5_`. `acpiexec` does the same with the same tables. The registers are made up on both sides: memory that begins with 0. So the answers say nothing about these machines, only whether both understand the code in the same way.
+
+662 machines, and the start comes to its end on all of them:
+
+| | the same | not the same |
+|---|---|---|
+| what a method returns | 102,335 | see below |
+| values that are asked for | 166,347 | 84 |
+| all names with their values after the start | 617,159 | 376 |
+
+Neither side has a value for 486 more, and the reasons fit. Most of these are 430 methods that return nothing, 24 that use a local before anything was stored in it, and 14 that use a name that is not there.
+
+| Not the same | on machines | why |
+|---|---|---|
+| 129 `_STA`: the library stops | 12 | the register is behind a bus with a protocol of its own, SMBus and the like. Not built |
+| 336 names too much, 33 missing, 1 other value, 144 answers that only the library has | 8 | an error in a table, after which `acpiexec` puts names into a wrong place |
+| 6 answers | 3 | `acpiexec` says no to "Windows 2006" in `_OSI`, because of its own tests. With the same list on both sides they are the same |
+| 4 `_CRS`, and most answers after them | 4 | a `BreakPoint` in the code stops `acpiexec`. Without that byte they are the same |
+| 6 names | 6 | a field that is declared twice, as above |
+| 24 `_PRT` | 1 | they name a processor, which the comparison does not read |
+| 1 `_PRT` | 1 | larger than the room that `acpiexec` has for an answer |
+
+- 6 calls on 6 machines do not end by themselves with registers of 0. Both sides stop them. A kernel needs such a limit too.
+- The tables of QEMU, 42: 14,409 answers the same, none different. 48 `_PRT` are too large for `acpiexec`.
+- Tables written for it by hand found four mistakes of the library that the 662 machines had not shown, for example in numbers written as text that are too large.
+
