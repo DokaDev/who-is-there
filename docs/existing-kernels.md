@@ -24,9 +24,9 @@ Left out: Windows and macOS (no source for this part), NetBSD, DragonFly, illumo
 | System | Checksum of the RSDP | XSDT or RSDT | Wrong checksum of another table | AML |
 |---|---|---|---|---|
 | Linux | must be right when it is searched for in low memory | XSDT from revision 2 on, if its address is not 0 | a warning, the table is used | ACPICA |
-| FreeBSD | must be right | the same | the table is used; a message only with verbose output | ACPICA |
+| FreeBSD | must be right | the same | the table is used; the kernel's own reader gives a message only with verbose output | ACPICA |
 | OpenBSD | must be right | XSDT at revision 2, if its address is not 0 | a message, the table is used | its own |
-| Zircon | must be right | XSDT, and the RSDT if the XSDT is not valid | the table is passed over, the next one with the same name is taken | ACPICA, outside the kernel |
+| Zircon | must be right | XSDT, and the RSDT if the XSDT is not valid | in the kernel the table is passed over, the next one with the same name is taken | ACPICA, outside the kernel |
 | Redox | must be right | XSDT from revision 2 on | kernel: not looked at; `acpid`: ends | a library, outside the kernel |
 | Managarm | not looked at by uACPI | XSDT from revision 2 on, if its address is not 0 | a warning, the table is used | uACPI, outside the kernel |
 | SerenityOS | must be right when it is searched for | XSDT from revision 2 on, if its address is not 0 | XSDT and RSDT: a message; others: not looked at | its own, off unless asked for |
@@ -45,7 +45,7 @@ Left out: Windows and macOS (no source for this part), NetBSD, DragonFly, illumo
 | Managarm | types 0 and 9, enabled | one by one | INIT, 10 ms, de-assert, 200 µs, SIPI, 200 µs, SIPI, 200 µs | no limit |
 | SerenityOS | types 0 and 9, enabled, only their number | all with one message | INIT, 10 ms, SIPI, 200 µs, SIPI, 200 µs | no limit |
 | seL4 | types 0 and 9, flags exactly 1 | one by one | INIT, de-assert, SIPI, no pause | no limit |
-| xv6 | - (MP table: every processor entry) | one by one | INIT, 200 µs, de-assert, 100 µs, SIPI, 200 µs, SIPI, 200 µs | no limit |
+| xv6 | - (MP table: every processor entry, up to the number it is built for) | one by one | INIT, 200 µs, de-assert, 100 µs, SIPI, 200 µs, SIPI, 200 µs | no limit |
 
 ### MADT that is wrong
 
@@ -91,13 +91,15 @@ None of those with PCI asks all 256 buses in the normal case.
 | System | `_PTS` | Registers | When the machine is still there |
 |---|---|---|---|
 | Linux | yes | `SLP_TYP`, then the same with `SLP_EN` | waits 10 s, writes once more |
-| FreeBSD | yes | the same (ACPICA) | a message after 1 s |
-| OpenBSD | yes | `SLP_TYP`, then the same with `SLP_EN` | writes again and again, then panic |
-| Zircon | yes | the same as Linux (ACPICA) | not looked up |
+| FreeBSD | yes | through ACPICA, so the same as Linux | a message after 1 s |
+| OpenBSD | yes | `SLP_TYP`, then the same with `SLP_EN` | writes again and again without a limit; panic only if the machine reports that it has woken |
+| Zircon | yes | through ACPICA, so the same as Linux | not looked up |
 | Redox | no | one write to PM1a | ports of virtual machines, then halt |
 | Managarm | yes | `SLP_TYP`, then the same with `SLP_EN` | waits 10 s, writes once more |
-| SerenityOS | no | one write to PM1a, one to PM1b | without AML: ports of virtual machines |
+| SerenityOS | no | one write to PM1a, one to PM1b | with AML halted; without AML ports of virtual machines, then halted |
 | seL4, xv6 | - | not found | - |
+
+ACPICA was read in the copy of Linux.
 
 ### Restart
 
@@ -139,23 +141,23 @@ Only where the source says what was wrong.
 | the same on one board | PCI without ACPI on that board | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/acpi/boot.c#L1477-L1490) |
 | XSDT with wrong content on one board | RSDT on that board | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/acpi/boot.c#L1499-L1511) |
 | MADT that cannot be read on two models | ACPI off | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/acpi/boot.c#L1316-L1322) |
-| MADT with the first CPU not in the first place | the order is remarked, the real first CPU is left out | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/cpu/topology.c#L126-L202) |
+| MADT with the first CPU not in the first place | the order is remarked; the real first CPU is left out only if the kernel runs on another one, as after a crash | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/cpu/topology.c#L126-L202) |
 | MADT at an address that is not aligned | fields are read in a way that does not need it | [Managarm](https://github.com/managarm/managarm/blob/02e507e9a587596f13ea18a248f043ce901ad1fb/kernel/thor/system/acpi/madt.cpp#L25-L26) |
-| CPUs do not start in x2APIC mode on some notebooks | x2APIC off for three makers | [FreeBSD](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/x86/acpica/madt.c#L165-L187) |
+| CPUs do not start in x2APIC mode on some notebooks | x2APIC off for three makers with one model of CPU | [FreeBSD](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/x86/acpica/madt.c#L165-L187) |
 | disabled entries in a virtual machine are places for CPUs added later | counted in virtual machines | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/acpi/boot.c#L172-L176) |
 | memory window not reserved in AML | the memory map of UEFI is accepted too | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L557-L569) |
-| memory window reaches too far or is wrong | must be reserved somewhere, otherwise ports | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L513-L579) |
+| memory window reaches too far or is wrong | cut to the part that is reserved, at least 16 MiB; if there is none, ports | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L467-L579) |
 | some devices of bus 0 do not answer in the memory window | both ways are compared on bus 0, ports for those | [FreeBSD](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/amd64/pci/pci_cfgreg.c#L255-L278) |
 | on one CPU family the memory window may only be used through eax | only eax | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/include/asm/pci_x86.h#L190-L221) |
-| a device behind a PCI Express port answers to all 32 numbers | only number 0 is asked | [OpenBSD](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/pci/pci.c#L829-L846), [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L2955-L2975) |
+| a device behind a PCI Express port answers to all 32 numbers | only number 0 is asked; Linux does the same to save time | [OpenBSD](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/pci/pci.c#L829-L846), [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L2955-L2975) |
 | asking for a device that is not there gives an error on one chip | the same | [Managarm](https://github.com/managarm/managarm/blob/02e507e9a587596f13ea18a248f043ce901ad1fb/sif/src/pci/discover.rs#L889-L897) |
 | bridges with numbers that contradict each other | numbers are given out again | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L1426-L1438) |
 | list of capabilities that goes in a circle | at most 48 steps | [Managarm](https://github.com/managarm/managarm/blob/02e507e9a587596f13ea18a248f043ce901ad1fb/sif/src/pci/discover.rs#L19-L22) |
 | window of a host bridge given as the wrong kind of resource | the other kind is accepted | [OpenBSD](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/arch/amd64/pci/acpipci.c#L311-L320) |
 | `address_length` 0 in a window of a host bridge | taken from first and last address | [Zircon](https://fuchsia.googlesource.com/fuchsia/+/1a792a2d313b8f13b247b5bb2229d4d5db89ef9f/src/devices/board/lib/acpi/pci.cc#82) |
 | `SLP_TYP` and `SLP_EN` in one write do not work | two writes | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/acpi/acpica/hwsleep.c#L94-L98), [uACPI](https://github.com/uACPI/uACPI/blob/e05715b2e6a3ae913aecdb86f4fd2dba30304e45/source/sleep.c#L83-L86) |
-| no switching off from another CPU than the first | done on the first | [FreeBSD](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/dev/acpica/acpi.c#L2766-L2770) |
-| ending ACPI mode hangs the machine | not done before a restart | [FreeBSD](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/dev/acpica/acpi.c#L2783-L2786) |
+| no switching off from another CPU than the first | done on the first | [FreeBSD](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/kern/kern_shutdown.c#L474-L485) |
+| ending ACPI mode hangs some machines | only done if the user asks for it | [FreeBSD](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/dev/acpica/acpi.c#L2783-L2786) |
 | a restart works only after S5 was prepared | `_PTS` before a restart too | [Linux](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/acpi/sleep.c#L1134-L1140), [Managarm](https://github.com/managarm/managarm/blob/02e507e9a587596f13ea18a248f043ce901ad1fb/sif/src/acpi/pm.rs#L57-L76) |
 | the ACPI timer runs twice as fast on one board | a mark for that board | [FreeBSD](https://github.com/freebsd/freebsd-src/blob/b91a84b5506af94195531bb224fcda2ac6256111/sys/dev/acpica/acpi_quirks#L55-L62) |
 | no keyboard controller in the FADT of a virtual machine that has one | up to FADT revision 3 it is assumed | [SerenityOS](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L120-L122) |
@@ -165,7 +167,7 @@ Only where the source says what was wrong.
 These are conclusions, not statements of the sources.
 
 - With a wrong checksum there are two ways: to go on with a message (Linux, FreeBSD, OpenBSD, Managarm) or not to use the table (Zircon, `acpid` of Redox). For the RSDP all that check it are strict; in a search the checksum is what tells the right one from others.
-- OpenBSD looks through the whole MADT before it uses anything of it, and Zircon goes back to one CPU after any error. The others have already taken entries when they find a wrong length.
+- OpenBSD looks through the whole MADT before it uses anything of it, and Zircon goes back to one CPU after any error. The others that look at the length have already taken entries when they find a wrong one. SerenityOS does not look at it, xv6 reads no MADT.
 - A CPU that is in the table and does not answer: Linux, OpenBSD and Zircon go on without it, FreeBSD stops, the other five wait without limit.
 - Zircon and SerenityOS send INIT to all before the first pause, so the 10 ms are needed once and not for every CPU.
 - The memory window is the part that is trusted least. Linux wants a second witness for it, FreeBSD compares it with the ports, OpenBSD uses it only where the ports do not reach.
@@ -184,10 +186,10 @@ These are conclusions, not statements of the sources.
 - The first CPU of the table should be [the one the machine started with](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/cpu/topology.c#L126-L202). If the kernel runs on another one after a crash, the real first one is not woken, since INIT would reset the machine. The CPU that runs may be [registered twice](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/cpu/topology.c#L221-L230).
 - Waking: the pause after INIT is [0 for Intel from the Pentium Pro on, AMD from family 0Fh on and Hygon, 10 ms for others](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/smpboot.c#L825-L840). [INIT, de-assert](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/smpboot.c#L843-L866), then [two SIPIs](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/smpboot.c#L888-L934) with 10 µs in place of 200 and 300 where the first pause is 0. A CPU has [10 seconds](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/kernel/cpu.c#L308-L338) to answer. If it can be done, [all are started first and waited for afterwards](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/kernel/cpu.c#L1830-L1864), the second threads of the cores after the first ones.
 - With an entry for the mailbox in the MADT the CPUs are woken [through it](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/kernel/acpi/madt_wakeup.c#L160-L185).
-- PCI: five chipsets are [asked directly](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L308-L319) where the window is. Otherwise the MCFG is used. A window must be [reserved](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L513-L579) as a resource of the board in AML, or be marked as such in the memory map of UEFI. The older map (E820) counts only for a BIOS from [before 2016](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L525-L540). If one entry is refused, [no window is used](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L581-L593). A window above 4 GiB needs [MCFG revision 1 and a BIOS from 2010 or later](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L595-L611). An MCFG [without entries](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L633-L636) is not used.
+- PCI: three chipsets and one family of CPUs are [asked directly](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L308-L319) where the window is. Otherwise the MCFG is used. A window must be [reserved](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L513-L579) as a resource of the board in AML, or be marked as such in the memory map of UEFI. The older map (E820) counts only for a BIOS from [before 2016](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L525-L540). If one entry is refused, [no window is used](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L581-L593). A window above 4 GiB needs [MCFG revision 1 and a BIOS from 2010 or later](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L595-L611), except from one maker. An MCFG [without entries](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/mmconfig-shared.c#L633-L636) is not used.
 - Ports: before 2001 it is [checked](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/direct.c#L185-L221) whether something sensible is on bus 0.
 - Without ACPI all buses up to the last known one are [tried](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/legacy.c#L13-L25).
-- Bridges in [two passes](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L1397-L1438): first those with numbers, then those without or with wrong ones. A bus that is reachable [through two bridges](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L1465-L1471) is entered once.
+- Bridges in [two passes](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L1383-L1438): first those with numbers, then those without or with wrong ones. A bus that is reachable [through two bridges](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L1465-L1471) is entered once.
 - [Function 0 is needed](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L2988-L3020), except under hypervisors that hand on single functions.
 - Size: [decoding off](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L339-L354), [all ones, read, old value](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L173-L178). If all bits come back as ones the base address [counts as not there](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/pci/probe.c#L215-L222).
 - Models with exceptions for the windows of host bridges: [list](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/arch/x86/pci/acpi.c#L108-L167).
@@ -220,7 +222,7 @@ These are conclusions, not statements of the sources.
 - [Asking](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/pci/pci.c#L818-L884): only device 0 behind a PCI Express port, vendor 0 counts as nothing, a list of devices for which bit 7 is wrong.
 - A bridge without a number [gets one if there is a free one](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/pci/ppb.c#L171-L184), otherwise nothing behind it is looked at.
 - Size: [decoding off, all ones, back](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/pci/pci.c#L551-L566).
-- Off: [`_PTS`, all GPEs off, `_GTS`](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L2703-L2728), then [the registers](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L2586-L2628). `_S5_` is read [at the start](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L2558-L2584) and not when switching off.
+- Off: [`_PTS`, all GPEs off, those for waking on, `_GTS`](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L2703-L2728), then [the registers](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L2586-L2628). `_S5_` is read [at the start](https://github.com/openbsd/src/blob/fb7ad86858c07456662aff94fde8bc37b207f176/sys/dev/acpi/acpi.c#L2558-L2584) and not when switching off.
 
 ## Zircon
 
@@ -256,7 +258,7 @@ These are conclusions, not statements of the sources.
 
 ## SerenityOS
 
-- RSDP [from the loader](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Initialize.cpp#L20-L32), otherwise [searched for](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Arch/x86_64/Firmware/ACPI.cpp#L41-L95): EBDA, BIOS, and then the memory that is marked for ACPI, because some machines have it there.
+- RSDP [from the loader](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Initialize.cpp#L20-L32), or, if started by Multiboot 1, [searched for](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Arch/x86_64/Firmware/ACPI.cpp#L41-L95): EBDA, BIOS, and then the memory that is marked for ACPI, because some machines have it there.
 - [XSDT from revision 2 on](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Firmware/ACPI/Parser.cpp#L399-L416).
 - MADT: the enabled entries are [counted](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Arch/x86_64/Interrupts/APIC.cpp#L265-L302), and only if it is [asked for](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Boot/CommandLine.cpp#L94-L100) on the command line. Waking is [one message to all others](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Arch/x86_64/Interrupts/APIC.cpp#L381-L427), then it waits for as many as were counted.
 - PCI: [the window if there is an MCFG](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Arch/x86_64/PCI/Initializer.cpp#L26-L76), otherwise ports. [Along bridges](https://github.com/SerenityOS/serenity/blob/6a3a84a2a3e28f4b0f8f1a78a4b0de9fadeddb01/Kernel/Bus/PCI/Controller/HostController.cpp#L139-L221), each bus once. Afterwards functions 1 to 7 of device 0 on bus 0 are taken as further host bridges, each for the bus with its number.
@@ -273,6 +275,6 @@ These are conclusions, not statements of the sources.
 
 ## xv6
 
-- Not ACPI but the older MP table: [searched for](https://github.com/mit-pdos/xv6-public/blob/eeb7b415dbcb12cc362d0783e41c3d1f44066b17/mp.c#L29-L65) in the EBDA, the last KiB of base memory and the BIOS. [Version and checksum](https://github.com/mit-pdos/xv6-public/blob/eeb7b415dbcb12cc362d0783e41c3d1f44066b17/mp.c#L72-L89) must fit, otherwise panic. Machines without that table are not started. Every processor entry [is taken](https://github.com/mit-pdos/xv6-public/blob/eeb7b415dbcb12cc362d0783e41c3d1f44066b17/mp.c#L105-L131).
+- Not ACPI but the older MP table: [searched for](https://github.com/mit-pdos/xv6-public/blob/eeb7b415dbcb12cc362d0783e41c3d1f44066b17/mp.c#L29-L65) in the EBDA, the last KiB of base memory and the BIOS. [Version and checksum](https://github.com/mit-pdos/xv6-public/blob/eeb7b415dbcb12cc362d0783e41c3d1f44066b17/mp.c#L72-L89) must fit, otherwise panic. Machines without that table are not started. Every processor entry, up to the number it is built for, [is taken](https://github.com/mit-pdos/xv6-public/blob/eeb7b415dbcb12cc362d0783e41c3d1f44066b17/mp.c#L105-L131).
 - Waking: [the sequence](https://github.com/mit-pdos/xv6-public/blob/eeb7b415dbcb12cc362d0783e41c3d1f44066b17/lapic.c#L128-L161) with 100 µs in place of 10 ms ("should be 10ms, but too slow in Bochs!"), [one by one](https://github.com/mit-pdos/xv6-public/blob/eeb7b415dbcb12cc362d0783e41c3d1f44066b17/main.c#L63-L95).
 - No PCI, no AML, no switching off.
