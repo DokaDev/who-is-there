@@ -295,7 +295,8 @@ enum flow run_block(struct run *run, struct aml_code *code) {
         if (!loading || end == AML_NO_ROOM || end == AML_TOO_DEEP || end == AML_TOO_LONG)
             break;
         /* While a table is loaded, the next term is tried, as the reference does. But the reference gives up
-           the whole table if it was a method that failed, which happens on none of 662 real machines. */
+           the whole table if it was a method that failed. That happens on 5 of 662 real machines, and the
+           names in the rest of the table are missing there. */
         struct code_fault fault = {ACPI_PROBLEMS, 0};
         code->at = start;
         if (!code_skip(run->names, code, 0, &fault))
