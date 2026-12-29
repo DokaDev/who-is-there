@@ -73,7 +73,7 @@ AML run by the kernel. What it finds is the same as QEMU says, on 7 machines of 
 - Roots of PCI with their buses, from `_CRS`.
 - Devices: none more than by reading, and `_STA` takes none away. This says something about the tables of QEMU, not about real ones: there `_STA` has to be run for 32,952 of 41,355 devices.
 - What the code of the firmware does to the machine: 11 to 318 reads and 2 to 301 writes in one run of everything, the most with 300 places for CPUs. Memory and PCI are only read. No waiting.
-- It takes up to 2,424 bytes of stack and 181 KB of room for values. The AML of the 662 real machines, run by an ordinary program: up to 26,864 bytes of stack, and 1 MiB of room is enough for 658 of them.
+- It takes up to 2,424 bytes of stack and 181 KB of room for values. The AML of the 662 real machines, run by an ordinary program: up to 26,864 bytes of stack, and 1 MiB of room, with 16 bytes for each name besides, is enough for 658 of them.
 - With too little room, for names or for values, nothing can be run. The kernel says so and goes on with what can be read.
 
 The tables of QEMU for these machines have no `_PTS`, no waiting, and apart from places for CPUs no device that is not there. For these QEMU gets one more table, written by hand ([own.asl](tools/own.asl)), which writes to the serial port by itself. Without KVM:
@@ -101,8 +101,8 @@ Broken tables, 225,256 cases, every one compared with what was read before the c
 - No case led to an access outside of a table or to a loop without an end.
 - With the checksum left wrong, other values without a remark came out in 16 of 112,680 cases, all of them changes of several bytes whose sum is right by chance.
 - With the checksum made right again it is 17,412 of 107,847. Mostly numbers and addresses that are as good as any other: the table alone cannot show that they are wrong.
-- An entry that is missing is never noticed.
-- AML with one byte changed, 1.9 million cases: every one comes to an end, 2,397 of them without anything that can be run, and 294 give another value for off. None touches memory outside of a table or of the room for values.
+- An entry that is missing was not noticed in any of 321 cases.
+- AML with one byte changed, 1.9 million cases: every one comes to an end, in 2,397 the start ends early for lack of room, and 294 give another value for off. None touches memory outside of a table or of the room for values.
 
 Tables of 785 real machines ([real-tables.md](docs/real-tables.md)):
 
@@ -110,7 +110,7 @@ Tables of 785 real machines ([real-tables.md](docs/real-tables.md)):
 - 408 machines have more entries for CPUs than CPUs that are enabled, on 241 the numbers do not go from 0 up without a gap. To count entries, or to take the numbers from 0 up, would be wrong there.
 - 27 of 19,270 checksums are wrong, none in a table on CPUs, PCI or switching off.
 - 3 machines say that their reset register, a port, is in memory. Two of the kernels above write into ordinary memory then, three write nothing.
-- AML of 662 of them, run by the library with made-up registers and compared with the reference implementation: 885,841 answers and values are the same. What is not has a cause in the tables or in the way of comparing, but for one thing: 129 `_STA` on 12 machines need a register behind a bus with its own protocol, which is not built.
+- AML of 662 of them, run by the library with made-up registers and compared with the reference implementation: 885,841 answers and values are the same. What is not has a cause in the tables, in the reference implementation or in the way of comparing, but for one thing: 129 `_STA` on 12 machines need a pin or a register behind a serial bus, which is not built.
 
 ## Measurements
 
@@ -122,7 +122,7 @@ A machine of QEMU with 4 CPUs and 4 functions on PCI, on one AMD CPU with KVM. T
 | all names in AML read, nothing run | 22 us |
 | AML started | 0.15 ms |
 | all 38 devices asked, by running AML | 0.46 ms |
-| value for off, by each of the four ways; two of them need the names or the start of AML before | 2 to 6 us |
+| value for off, by each of the four ways; two of them need the names or the start of AML before | 1.5 to 6 us |
 | 3 CPUs started with one message, after the wait of 10 ms | 0.31 ms |
 | the same one after the other, without the waits | 0.94 ms |
 | PCI along the bridges, through ports and through memory | 1.1 ms, 0.67 ms |
@@ -137,7 +137,7 @@ A machine of QEMU with 4 CPUs and 4 functions on PCI, on one AMD CPU with KVM. T
 
 - All of this without a virtual machine. The AML of real machines was run with made-up registers only.
 - Some of the mistakes that change nothing here could matter on hardware, like a start without the wait after INIT. That was not tried.
-- Registers behind a protocol of their own (embedded controller), and AML that writes to memory. The first is not built, the second did not occur in the machines here.
+- Pins, registers behind a serial bus and the embedded controller are not built. AML that writes to memory did not occur in the machines here.
 - More than one segment of PCI. No machine here has one.
 - Whether wrong values could be noticed by comparing the tables with each other. One table alone cannot show them.
 - The tables were read by the rules of the reference implementation and of open kernels. The text of ACPI 6.6 was not compared.
@@ -152,7 +152,7 @@ git submodule update --init
 make check                 # library and its tests, build of the kernel
 make boot                  # the kernel in QEMU
 tools/boot.sh tcg          # the same without KVM
-make fuzz                  # random input for the library, two minutes
+make fuzz                  # random input for the library, three minutes
 make compare               # the machines, compared with what QEMU says, some minutes
 make mistakes              # mistakes put into the kernel one at a time, without KVM, about 25 minutes
 make library-mistakes      # the same for the library and its tests, about 20 minutes
