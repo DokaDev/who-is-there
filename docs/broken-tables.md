@@ -69,7 +69,7 @@ Commit `f4c1ea5`. Every byte of the code in the 42 DSDTs of QEMU, set to 0, to 0
 | another value | 294 |
 | another value, and nothing else unusual in the start | 252 |
 
-- Every case comes to an end, none with an access outside of the table or the room.
+- Every case comes to an end. This run does not show whether something is read or written outside of the table or the room: it was made without the checks of the compiler for that. With them only one DSDT of QEMU and two tables written by hand were run (`make test`), without a find.
 - One wrong byte can stop everything that needs AML to be run. A kernel needs a way without it, at least for the CPUs, PCI and off.
 
 ## Random input
