@@ -34,6 +34,8 @@
 | run AML | FADT, all of it |
 | reset instead, by the register in FADT | FADT |
 
+In the q35 machine of QEMU 10.0.13 the value for off is [0](https://github.com/qemu/qemu/blob/v10.0.13/hw/i386/acpi-build.c#L1693-L1699), and a write of 0 [switches it off](https://github.com/qemu/qemu/blob/v10.0.13/hw/acpi/core.c#L593-L596). A way that finds nothing and writes 0 would look right there. So the kernel prints the value and where it was found, and writes nothing if there is none. The ways are compared on tables with other values: those of real machines, and those of the microvm machine of QEMU, where it is [5](https://github.com/qemu/qemu/blob/v10.0.13/include/hw/acpi/generic_event_device.h#L87).
+
 ## Machines
 
 All in QEMU: 1, 2 and 8 CPUs, with sockets, cores and threads in different numbers, with places for CPUs that are not there; devices directly on the first bus, behind bridges, behind a second root; without the table for PCI through memory.
