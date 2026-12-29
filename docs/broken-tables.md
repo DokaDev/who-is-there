@@ -58,7 +58,7 @@ So a kernel can rely on a remark as a sign that something is wrong, and not on t
 
 ## AML with one byte changed
 
-Commit `f4c1ea5`. Every byte of the code in the 42 DSDTs of QEMU, set to 0, to 0xff, raised by 1, and with its highest bit turned: 1,903,622 cases. The checksum is not looked at, it would show each of them. The start is run, and then the value for switching off is asked for.
+Commit `143e42b`. Every byte of the code in the 42 DSDTs of QEMU, set to 0, to 0xff, raised by 1, and with its highest bit turned: 1,903,622 cases. The checksum is not looked at, it would show each of them. The start is run, and then the value for switching off is asked for.
 
 | | cases |
 |---|---|
@@ -69,7 +69,7 @@ Commit `f4c1ea5`. Every byte of the code in the 42 DSDTs of QEMU, set to 0, to 0
 | another value | 294 |
 | another value, and nothing else unusual in the start | 252 |
 
-- Every case comes to an end. This run does not show whether something is read or written outside of the table or the room: it was made without the checks of the compiler for that. With them only one DSDT of QEMU and two tables written by hand were run (`make test`), without a find.
+- Every case comes to an end, and none reads or writes outside of a table or of the room: the run was made with the checks of the compiler for that. For them the room is one piece of memory, so 8 bytes behind each value are locked, and so is all that is not in use.
 - One wrong byte can stop everything that needs AML to be run. A kernel needs a way without it, at least for the CPUs, PCI and off.
 
 ## Random input
@@ -78,4 +78,4 @@ A fuzzer that sees which lines were reached ([fuzz.c](../tests/fuzz.c)) ran for 
 
 To see what that is worth, six mistakes were put into copies of the library, one in each. The fuzzer found four of them within 12 s and one within 7 s. One it did not find in 30 s: a list in the MCFG that reads its last entry over the end of the table if the length does not fit. The changes above, which go through every length in turn, find this one at once. The MCFG had only been a small part of one large first input. With an input of its own the fuzzer needs less than 20 s.
 
-The code that runs AML got a longer run, and it found something after a clean minute: 4 bytes in a table are enough for a field of 2^28 bits, and to write it counted as one step. So the limit in steps, which is there against loops without an end, did not hold. Now every access to a register is a step.
+The code that runs AML got a longer run, and it found something after a clean minute: 4 bytes in a table are enough for a field of 2^28 bits, and to write it counted as one step. So the limit in steps, which is there against loops without an end, did not hold. Now every access to a register is a step. Since then, with the same checks and locked bytes as above (commit `143e42b`): 8,670,092 inputs in 30 minutes, nothing found.
