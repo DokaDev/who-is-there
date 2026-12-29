@@ -21,6 +21,7 @@
    out
    - two tables of a kind of which there may be one: the first one is used
    - interrupt controllers, overrides and PCI ranges that are there twice or overlap: all are in the list
+   - an interrupt controller or a PCI range with address 0: left out
    - reserved bits that are set, values that the specification does not have: used as they are
 
    Every remark goes into the list of the caller. If nothing is remarked the table keeps all rules that are
@@ -128,8 +129,8 @@ struct acpi_madt {
     struct acpi_override *overrides;
     uint32_t override_room;
     uint32_t override_count;
-    uint64_t local_apic;
-    bool has_8259; /* two old interrupt controllers are there and have to be masked */
+    uint64_t local_apic; /* 0 only if the table says so, which is remarked */
+    bool has_8259;       /* two old interrupt controllers are there and have to be masked */
 };
 
 /* The caller sets the three lists and their room, everything else is set here.
@@ -145,7 +146,7 @@ bool acpi_read_madt(const struct acpi_table *table, struct acpi_madt *madt, stru
 
 /* Where a register is. ACPI calls it Generic Address Structure. */
 struct acpi_register {
-    uint64_t address; /* 0: there is no such register */
+    uint64_t address; /* 0: there is no such register, and all of the others are 0 too */
     uint8_t space;    /* ACPI_IN_MEMORY and so on */
     uint8_t width;    /* in bits */
     uint8_t offset;   /* in bits */
@@ -168,11 +169,11 @@ struct acpi_fadt {
     struct acpi_register sleep_status;
     uint64_t dsdt[2]; /* the address that counts, then the other one if it is different; 0: none */
     uint64_t facs[2];
-    uint32_t smi_command; /* a port; 0: ACPI is always on */
+    uint32_t smi_command; /* a port; 0: there is none, ACPI is always on */
     uint32_t flags;
     uint16_t sci; /* the interrupt for all of ACPI */
     uint16_t boot_architecture;
-    uint8_t acpi_enable; /* written to smi_command */
+    uint8_t acpi_enable; /* written to smi_command; 0: there is nothing to switch on */
     uint8_t acpi_disable;
     uint8_t reset_value;
     bool can_reset; /* the flag for it is set and the register is there */

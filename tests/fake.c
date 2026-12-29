@@ -318,8 +318,7 @@ void visit_everything(const struct everything *all, visitor *visit, void *contex
 #undef VISIT
 }
 
-/* A hash is enough to see that something is different. */
-static void add_value(void *context, const char *what, const uint64_t *values, uint32_t count) {
+void add_value(void *context, const char *what, const uint64_t *values, uint32_t count) {
     uint64_t *hash = context;
     if (strcmp(what, "table") == 0)
         count = 1; /* the letters */

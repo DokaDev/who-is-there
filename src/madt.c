@@ -128,8 +128,10 @@ static void read_ioapic(struct acpi_madt *madt, const struct acpi_entry *entry,
         .id = entry->bytes[2], .address = get32(entry->bytes + 4), .gsi_base = get32(entry->bytes + 8)};
     if (entry->bytes[3] != 0)
         remark_in(remarks, ACPI_RESERVED, table, entry->offset + 3);
-    if (ioapic.address == 0)
+    if (ioapic.address == 0) {
         remark_in(remarks, ACPI_NO_ADDRESS, table, entry->offset + 4);
+        return;
+    }
     uint32_t count = kept(madt->ioapic_count, madt->ioapic_room);
     for (uint32_t i = 0; i < count; i++) {
         const struct acpi_ioapic *old = &madt->ioapics[i];

@@ -10,7 +10,10 @@
      unnoticed  other values, or none, and no remark
 
    A checksum is "left" as it was, or made "right" again after the change. The FACS has "none".
-   After that: at which offsets a changed byte goes unnoticed if the checksum is right.
+   After that, for changes that go unnoticed although the checksum was not left wrong:
+     unnoticed-value  which value is another one, over all kinds of changes; "table" if the whole table is
+   gone. A case with several wrong values counts for each of them. unnoticed-at     at which offsets a single
+   changed byte goes unnoticed
 
    Values are those of read_and_hash in fake.h. A table that is not found any more because its letters are
    changed counts as unnoticed: whether a machine has to have it is not known to the library. */
@@ -28,6 +31,19 @@
 #define MOST_BYTES 8192
 #define RANDOM_CASES 4000
 
+#define MOST_VALUES 40
+
+/* All lines of visit_everything with one name. */
+struct value {
+    const char *name;
+    uint64_t hash;
+};
+
+struct values {
+    struct value list[MOST_VALUES];
+    uint32_t count;
+};
+
 enum outcome { SAME, REMARKED, NOTICED, UNNOTICED, OUTCOMES };
 
 struct target {
@@ -41,6 +57,8 @@ struct target {
     const char *kind;              /* of the change that is counted now */
     uint32_t counts[2][OUTCOMES];  /* with the checksum left, and right */
     bool unnoticed_at[MOST_BYTES]; /* by a single byte, with a right checksum */
+    const struct values *values;   /* without a change */
+    uint32_t wrong[MOST_VALUES];   /* how often each of them was another one, unnoticed */
     uint32_t views, view_bytes;    /* the most that one case took */
 };
 
@@ -48,6 +66,35 @@ static struct everything all;
 static uint64_t total[OUTCOMES], total_cases;
 
 static bool is(const struct target *target, const char *name) { return strcmp(target->name, name) == 0; }
+
+static struct value *find_value(struct values *values, const char *name) {
+    for (uint32_t i = 0; i < values->count; i++) {
+        if (strcmp(values->list[i].name, name) == 0)
+            return &values->list[i];
+    }
+    if (values->count == MOST_VALUES)
+        abort();
+    values->list[values->count] = (struct value){.name = name, .hash = 1};
+    return &values->list[values->count++];
+}
+
+static void add_by_name(void *context, const char *what, const uint64_t *values, uint32_t count) {
+    add_value(&find_value(context, what)->hash, what, values, count);
+}
+
+/* What is another value than before. The numbers of entries say nothing that the entries do not say. */
+static void count_wrong(struct target *target) {
+    struct values now = {0};
+    visit_everything(&all, add_by_name, &now);
+    for (uint32_t i = 0; i < target->values->count; i++) {
+        const struct value *before = &target->values->list[i];
+        if (strstr(before->name, ".count") || find_value(&now, before->name)->hash == before->hash)
+            continue;
+        target->wrong[i]++;
+        if (strcmp(before->name, "table") == 0)
+            return; /* the first one of all, everything else is gone with it */
+    }
+}
 
 static enum outcome one_case(struct target *target, const uint8_t *bytes, uint32_t size) {
     struct piece whole = *target->piece;
@@ -76,13 +123,18 @@ static enum outcome try(struct target *target, uint8_t *bytes, uint32_t size) {
         return SAME;
     enum outcome outcome = one_case(target, bytes, size);
     target->counts[0][outcome]++;
-    if (is(target, "FACS"))
+    if (is(target, "FACS")) {
+        if (outcome == UNNOTICED)
+            count_wrong(target);
         return outcome;
+    }
     repair_sums(target->name, bytes, size);
     if (size == target->size && memcmp(bytes, target->bytes, size) == 0)
         return SAME; /* only the checksum itself had been changed */
     outcome = one_case(target, bytes, size);
     target->counts[1][outcome]++;
+    if (outcome == UNNOTICED)
+        count_wrong(target);
     return outcome;
 }
 
@@ -302,6 +354,14 @@ static void at_random(struct target *target) {
     end(target);
 }
 
+static void print_wrong(const struct target *target) {
+    for (uint32_t i = 0; i < target->values->count; i++) {
+        if (target->wrong[i] != 0)
+            printf("unnoticed-value %s %s %s %u\n", target->machine, target->name,
+                   target->values->list[i].name, target->wrong[i]);
+    }
+}
+
 static void print_unnoticed(const struct target *target) {
     bool any = false;
     for (uint32_t at = 0; at < target->size; at++) {
@@ -362,6 +422,7 @@ int main(int count, char **arguments) {
     printf("%-10s %-5s %-12s %-5s %7s %7s %8s %7s %9s\n", "machine", "table", "change", "sum", "cases",
            "same", "remarked", "noticed", "unnoticed");
     uint32_t target_count = 0;
+    static struct values values[sizeof machines / sizeof *machines];
     for (size_t m = 0; m < sizeof machines / sizeof *machines; m++) {
         const struct machine *machine = &machines[m];
         struct file files[MOST_FILES];
@@ -380,6 +441,7 @@ int main(int count, char **arguments) {
         fake_start(&fake);
         fake_machine(&fake, files, file_count, machine->old);
         uint64_t before = read_and_hash(&fake, &all);
+        visit_everything(&all, add_by_name, &values[m]);
         fake_forget(&fake);
         if (all.remarks.count != 0) {
             fprintf(stderr, "broken: a remark on %s without a change\n", machine->name);
@@ -394,6 +456,7 @@ int main(int count, char **arguments) {
             target->bytes = target->piece->bytes;
             target->size = target->piece->size;
             target->before = before;
+            target->values = &values[m];
             if (target->size > MOST_BYTES)
                 abort();
             each_byte(target);
@@ -410,6 +473,16 @@ int main(int count, char **arguments) {
     }
     printf("%-10s %-5s %-12s %-5s %7" PRIu64 " %7" PRIu64 " %8" PRIu64 " %7" PRIu64 " %9" PRIu64 "\n", "all",
            "all", "all", "all", total_cases, total[SAME], total[REMARKED], total[NOTICED], total[UNNOTICED]);
+    for (size_t m = 0; m < sizeof machines / sizeof *machines; m++) {
+        if (count > 2 && strcmp(arguments[2], machines[m].name) != 0)
+            continue;
+        printf("files %s", machines[m].name);
+        for (int i = 0; i < MOST_FILES && machines[m].files[i]; i++)
+            printf(" %s", machines[m].files[i]);
+        putchar('\n');
+    }
+    for (uint32_t t = 0; t < target_count; t++)
+        print_wrong(&targets[t]);
     for (uint32_t t = 0; t < target_count; t++)
         print_unnoticed(&targets[t]);
     for (uint32_t t = 0; t < target_count; t++)

@@ -103,6 +103,9 @@ void read_everything(const struct memory *memory, uint64_t rsdp, struct everythi
 typedef void visitor(void *context, const char *what, const uint64_t *values, uint32_t count);
 void visit_everything(const struct everything *all, visitor *visit, void *context);
 
+/* Adds one line to the uint64_t at `context`. A hash is enough to see that something is different. */
+visitor add_value;
+
 /* Reads the machine at MACHINE_RSDP. The hash is over all values but the length, the version and the checksum
    of a table, and not over the remarks. */
 uint64_t read_and_hash(struct fake *fake, struct everything *all);

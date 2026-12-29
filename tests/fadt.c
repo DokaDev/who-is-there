@@ -157,8 +157,9 @@ static void short_and_long(void) {
     put_register(fadt + 172, 3, 16, 0x604);
     look();
     REMARKS(&all, ACPI_VALUE);
-    put_register(fadt + 172, 0, 0, 0);
+    put_register(fadt + 172, 3, 99, 0);
     look();
+    CHECK(all.fadt.pm1a_control.space == 0 && all.fadt.pm1a_control.width == 0);
     REMARKS(&all, ACPI_NO_ADDRESS);
     put32(fadt + 64, 0x10604);
     put32(fadt + 48, 0x100b2);
@@ -216,6 +217,12 @@ static void off_and_reset(void) {
     look();
     CHECK(all.fadt.sleep_control.address == 0xfed00000 && all.fadt.sleep_status.address == 0xfed00001);
     NO_REMARKS(&all);
+    /* Before version 5 there is no such flag. */
+    fadt = start(4, 244);
+    put32(fadt + 112, 1 << 20);
+    look();
+    CHECK(!all.fadt.hardware_reduced && all.fadt.pm1a_control.address == 0x604);
+    REMARKS(&all, ACPI_RESERVED);
 }
 
 static void facs(void) {

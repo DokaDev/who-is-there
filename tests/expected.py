@@ -108,10 +108,12 @@ def fadt(_, found, as_they_are=False):
         return number(at.get(offset, "0"))
 
     def register(offset):
+        if value(offset + 4) == 0:
+            return [0] * 5
         return [value(offset), value(offset + 1), value(offset + 2), value(offset + 3), value(offset + 4)]
 
     def twice(old, length, new):
-        return register(new) if value(new + 4) else [1, value(length) * 8, 0, 0, value(old)]
+        return register(new) if value(new + 4) or not value(old) else [1, value(length) * 8, 0, 0, value(old)]
 
     def addresses(old, new, filled_in):
         if not as_they_are:
@@ -130,7 +132,7 @@ def fadt(_, found, as_they_are=False):
     yield "fadt.pm1b_control", twice(68, 89, 184)
     yield "fadt.pm_timer", twice(76, 91, 208)
     yield "fadt.reset", register(116)
-    yield "fadt.can", [value(112) >> 10 & 1 if value(120) else 0, value(128), value(112) >> 20 & 1]
+    yield "fadt.can", [value(112) >> 10 & 1 if value(120) else 0, value(128), value(112) >> 20 & 1 if value(8) >= 5 else 0]
     yield "fadt.sleep_control", register(244)
     yield "fadt.sleep_status", register(256)
 
@@ -276,15 +278,18 @@ def real(machines, work, show):
     said, remarks = say(show, [str(path) for path, _ in tables], "-1")
 
     wrong = values = unread = 0
-    counts, with_remark, seen = collections.Counter(), collections.defaultdict(set), collections.Counter()
+    # For each kind of remark the tables and the machines that have it, and how often it is there.
+    counts, with_remark, seen = collections.Counter(), collections.defaultdict(list), collections.Counter()
     for path, signature in tables:
         machine = path.parent.name
         seen[signature] += 1
         for table, offset, problem in remarks[str(path)]:
             if signature == "FACP" and table != "FACP":
                 continue  # the DSDT and the FACS are not in the played machine
-            counts[signature, problem] += 1
-            with_remark[signature, problem].add(machine)
+            kind = signature, problem, offset if signature in ("FACP", "HPET") else None
+            counts[kind] += 1
+            if path not in with_remark[kind]:
+                with_remark[kind].append(path)
         if signature not in DATA:
             continue
         try:
@@ -300,9 +305,12 @@ def real(machines, work, show):
         got = [" ".join(line.split()[:4] + ["1"]) if line.startswith("table ") else line for line in said[str(path)]]
         values += len(expected)
         wrong += differences(f"{machine} {path.name}", expected, got)
-    for (signature, problem), count in sorted(counts.items()):
-        places = len(with_remark[signature, problem])
-        print(f"remark {signature} of {seen[signature]} tables: {problem}: {count} on {places} machines")
+    print("table\tof\tremark\toffset\ttables\tmachines\tremarks\texample")
+    for kind in sorted(counts, key=lambda kind: (kind[0], kind[1], kind[2] or 0)):
+        signature, problem, offset = kind
+        machines_with = sorted({path.parent.name for path in with_remark[kind]})
+        columns = [signature, seen[signature], problem, "-" if offset is None else offset, len(with_remark[kind])]
+        print(*columns, len(machines_with), counts[kind], machines_with[0], sep="\t")
     print(f"real: {len(copies)} data tables, {values} lines, {wrong} wrong, {unread} not compared, {len(tables)} tables looked at")
     return 1 if wrong or not tables else 0
 

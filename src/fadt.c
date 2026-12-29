@@ -58,8 +58,6 @@ static bool has(const struct reader *reader, uint32_t offset, uint32_t size) {
 }
 
 static void check_register(const struct reader *reader, const struct acpi_register *found, uint32_t offset) {
-    if (found->address == 0)
-        return;
     if (found->space > ACPI_IN_PCI)
         remark_in(reader->remarks, ACPI_VALUE, reader->table, offset);
     /* Below 1 MiB is ordinary memory. Real tables have the port 0xcf9 there and call it memory. */
@@ -72,6 +70,8 @@ static struct acpi_register new_register(const struct reader *reader, uint32_t o
     struct acpi_register found = {0};
     if (has(reader, offset, REGISTER_LENGTH))
         found = get_register(reader->table->bytes + offset);
+    if (found.address == 0)
+        return (struct acpi_register){0};
     check_register(reader, &found, offset);
     return found;
 }
@@ -85,6 +85,8 @@ static struct acpi_register old_or_new(const struct reader *reader, uint32_t old
     struct acpi_register old = {.address = get32(bytes + old_at), .space = ACPI_IN_PORTS};
     unsigned width = bytes[length_at] * 8u;
     old.width = (uint8_t)(width > UINT8_MAX ? UINT8_MAX : width);
+    if (found.address == 0 && old.address == 0)
+        return found;
     if (found.address == 0) {
         check_register(reader, &old, old_at);
         return old;
@@ -132,8 +134,11 @@ bool acpi_read_fadt(const struct acpi_table *table, struct acpi_fadt *fadt, stru
     fadt->acpi_disable = bytes[ACPI_DISABLE];
     fadt->boot_architecture = get16(bytes + BOOT_ARCHITECTURE);
     fadt->flags = get32(bytes + FLAGS);
-    fadt->hardware_reduced = fadt->flags & HARDWARE_REDUCED;
-    if (fadt->flags & ~(uint32_t)FLAGS_KNOWN)
+    /* The flag exists from version 5 on. Believed in an older table, it would hide the PM1 registers, the
+       only ones there that switch the machine off. */
+    bool reduced = fadt->flags & HARDWARE_REDUCED;
+    fadt->hardware_reduced = reduced && table->revision >= 5;
+    if (fadt->flags & ~(uint32_t)FLAGS_KNOWN || reduced != fadt->hardware_reduced)
         remark_in(remarks, ACPI_RESERVED, table, FLAGS);
 
     fadt->pm1a_event = old_or_new(&reader, PM1A_EVENT, PM1_EVENT_LENGTH, X_PM1A_EVENT);

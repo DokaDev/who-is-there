@@ -134,7 +134,7 @@ static void bad_values(void) {
     REMARKS(&all, ACPI_RESERVED, ACPI_RESERVED, ACPI_RESERVED);
     MADT(IOAPIC(1, 0, 0), IOAPIC(1, 16, 24), IOAPIC(2, 0, 48), IOAPIC(3, 32, 0), 1, 12, 4, 1, 0, 0, 0, 0, 99,
          0, 0, 0);
-    CHECK(all.madt.ioapic_count == 5);
+    CHECK(all.madt.ioapic_count == 4); /* the last one has no address */
     REMARKS(&all, ACPI_TWICE, ACPI_TWICE, ACPI_TWICE, ACPI_RESERVED, ACPI_NO_ADDRESS);
     MADT(OVERRIDE(0, 2, 0), OVERRIDE(0, 3, 0), OVERRIDE(1, 2, 0), OVERRIDE(16, 16, 0), OVERRIDE(4, 4, 2),
          OVERRIDE(5, 5, 8), OVERRIDE(6, 6, 16), 2, 10, 1, 7, 7, 0, 0, 0, 0, 0);
