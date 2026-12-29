@@ -83,7 +83,7 @@ The library goes through the DSDT and the SSDTs of a machine and lists every nam
 
 | | names |
 |---|---|
-| the same kind and value | 2,648,967 |
+| the same kind and value | 2,652,047 |
 | marked as changed by code, still the same | 1,076 |
 | marked as changed by code, another value | 643 |
 | below an `If`, in both lists, the same | 91,456 |
@@ -91,7 +91,7 @@ The library goes through the DSDT and the SSDTs of a machine and lists every nam
 | value has to be run | 1,351 |
 | another value, not marked | 96 |
 | only in the list of `acpiexec` | 136 |
-| fields without their region, listed there with nothing behind them | 3,128 |
+| listed there with nothing behind them, all on AFB9F54446BF | 48 |
 | only in the list of the library | 836 |
 
 - The 739 other values, marked or not, have four causes. For 677 code outside of methods stores something while the tables are loaded: without these stores all 677 are the same. 45, all on 8F8267FBEFAB, are fields that are declared twice: `acpiexec` takes the last one, by a [switch](https://github.com/acpica/acpica/blob/master/source/components/dispatcher/dsfield.c) that is only set when `acpiexec` is built, the library takes the first. For 14 the declaration below the `If` counts. 3 are fields that go over the end of their buffer.
@@ -99,6 +99,7 @@ The library goes through the DSDT and the SSDTs of a machine and lists every nam
 - Of the 1,351 all but 27 are `\_REV` and `\_OS_`, which are in no table.
 - Of the 136, 130 are in another place in the other list, and so are 130 of the 836. In these 15 machines `acpiexec` had stopped at an error before. 702 more of the 836 are in 5 machines where it gave up a table, 4 where it did not take one.
 - The other 6 of the 136 are one name on 6 machines (418B3B8D51D7 and 5 more). It lies inside the length that a package states, behind its last element. The library steps over it.
+- 3,128 of these names are fields whose region is not there. They stay in the list, although nothing can be read from them: without them a use of one would find another name with the same letters further up. The library had this wrong before, and nothing but the count of names showed it.
 - 374 names are declared twice, 1,551 times something is named that is nowhere. One block is longer than the one around it (477A3C520BE9).
 - A list of names of a fixed size is no good idea for a real machine: the list of `acpiexec` has 344 to 32,640 of them, on half of the machines more than 3,382.
 
