@@ -202,7 +202,7 @@ def names(program, keep, wanted):
                 text = bytes.fromhex(our_value.partition(" ")[2]).decode("latin-1")
                 same = value.startswith("String ") and (text.startswith(value[7:]) or not text.isprintable())
                 count(kind, name, where + ("the same" if same else "other value"), f"{path} {text} for {value}")
-            elif value == "nothing behind it":
+            elif value == "nothing behind it" != our_value:
                 count(kind, name, where + "found, acpiexec has nothing behind it", path)
             elif our_value == "?":
                 count(kind, name, where + "value has to be run: " + value.split(" ")[0], path)

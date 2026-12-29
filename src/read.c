@@ -112,11 +112,10 @@ static bool read_fields(struct reader *reader, uint16_t opcode, struct aml_code 
         return false;
     there = there && fault.problem == ACPI_PROBLEMS;
     like.end = list.at;
-    if (!there) {
-        if (!conditional)
-            remark(reader, ACPI_NO_NAME, code, start);
-        return true;
-    }
+    /* The names of the fields are there all the same. Else a use of one of them could find another name with
+       the same letters further up. */
+    if (!there && !conditional)
+        remark(reader, ACPI_NO_NAME, code, start);
     if (!code_byte(&list, &like.flags))
         return false;
     if (!names_add_fields(reader->names, &list, &like, reader->remarks))

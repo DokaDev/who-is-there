@@ -100,7 +100,14 @@ static void test_wrong_code(void) {
     CHECK(READ(0x5b, 0x80, N('R', 'E', 'G', '0'), 1, N('G', 'O', 'N', 'E'), 0x0a, 8, /* to 49 */
                0x5b, 0x81, 11, N('R', 'E', 'G', '0'), 1, N('F', 'L', 'D', '0'), 8, 0x08,
                N('B', 'B', 'B', 'B'), 1));
-    CHECK(!there("REG0") && !there("FLD0") && there("BBBB") && remarks.count == 2);
+    CHECK(!there("REG0") && there("FLD0") && there("BBBB") && remarks.count == 2);
+    CHECK(names.list[aml_find(&names, 0, "FLD0")].target == AML_NONE);
+
+    /* The same name further up is not the one that is meant. */
+    CHECK(READ(0x08, N('F', 'L', 'D', '0'), 1, 0x5b, 0x82, 18, N('D', 'E', 'V', '0'), /* to 49 */
+               0x5b, 0x81, 11, N('G', 'O', 'N', 'E'), 1, N('F', 'L', 'D', '0'), 8) &&
+          only_remark(ACPI_NO_NAME, 51));
+    CHECK(aml_find(&names, aml_find(&names, 0, "DEV0"), "FLD0") == aml_find(&names, 0, "DEV0.FLD0"));
 
     /* Letters that no name has, a name that is cut off, a string without an end. */
     CHECK(READ(0x08, N('a', 'A', 'A', 'A'), 1) && only_remark(ACPI_OPCODE, 36));

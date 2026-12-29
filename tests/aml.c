@@ -125,14 +125,15 @@ static void show_name(const struct machine *machine, uint32_t name) {
         break;
     case AML_FIELD:
     case AML_BANK_FIELD:
+    case AML_INDEX_FIELD:
+        if (this->target == AML_NONE || (this->kind != AML_FIELD && this->second == AML_NONE)) {
+            printf("nothing behind it");
+            break;
+        }
         printf("%.4s ", (const char *)names->list[this->target].letters);
-        if (this->kind == AML_BANK_FIELD)
+        if (this->kind != AML_FIELD)
             printf("%.4s ", (const char *)names->list[this->second].letters);
         printf("%" PRIu32 " %" PRIu32, this->first_bit, this->bits);
-        break;
-    case AML_INDEX_FIELD:
-        printf("%.4s %.4s %" PRIu32 " %" PRIu32, (const char *)names->list[this->target].letters,
-               (const char *)names->list[this->second].letters, this->first_bit, this->bits);
         break;
     case AML_BUFFER_FIELD:
         if (this->bits)

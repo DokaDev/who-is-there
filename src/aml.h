@@ -72,8 +72,10 @@ struct aml_name {
        name of a buffer field, the value for the bank register of a bank field. */
     uint32_t at;
     uint32_t end;
-    uint32_t target; /* of an alias; the region of a field; the index register of an index field */
-    uint32_t second; /* the data register of an index field, the bank register of a bank field */
+    /* Of an alias; the region of a field; the index register of an index field. The last two are AML_NONE if
+       the table names one that is not there. */
+    uint32_t target;
+    uint32_t second; /* the data register of an index field, the bank register of a bank field; or AML_NONE */
     uint32_t first_bit;
     uint32_t bits; /* 0 for a buffer field whose length has to be run */
 };
@@ -92,8 +94,8 @@ struct aml_names {
 
    Remarked: code that does not exist (the rest of the block around it is left out), a length that goes over
    the end of what is around it (the same), a name that is there twice (the first one is used, or the first
-   that is not `conditional`), a name that is used and not there (what needs it is left out). False if the
-   room was not enough: the names up to there are right. */
+   that is not `conditional`), a name that is used and not there (what needs it is left out, but for the names
+   of fields). False if the room was not enough: the names up to there are right. */
 bool aml_read(const struct acpi_table *tables, uint32_t count, struct aml_names *names,
               struct acpi_remarks *remarks);
 
