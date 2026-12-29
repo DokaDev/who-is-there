@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# The first inputs for tests/fuzz.c, out of the tables of QEMU:
-#   python3 -I tests/seeds.py build/tables/qemu build/tables/seeds
+# The first inputs for the fuzzer, out of the tables of QEMU and our own, which tests/run.sh has made:
+#   python3 -I tests/seeds.py tables|aml build/tables build/tables/seeds
 import pathlib
 import shutil
 import sys
@@ -27,15 +27,30 @@ def table(path):
     return data[:4] + (40).to_bytes(4, "little") + data[8:40]
 
 
-def main():
-    tables, out = (pathlib.Path(argument) for argument in sys.argv[1:3])
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
+def machines(tables):
     for name, (flags, files) in MACHINES.items():
         found = [table(tables / file) for file in files]
         parts = [bytes([flags, len(found)])]
         parts += [len(data).to_bytes(2, "little") + data for data in found]
-        (out / name).write_bytes(b"".join(parts))
+        yield name, b"".join(parts)
+
+
+def aml(tables, own):
+    for path in [tables / "q35/DSDT", tables / "pc/DSDT", *sorted(own.glob("*.aml"))]:
+        code = path.read_bytes()[36:]
+        # In pieces that are short enough. Where a piece begins in the middle of something, it is broken AML.
+        for start in range(0, len(code), 3000):
+            piece = code[start : start + 3000]
+            half = len(piece) // 2 if start else len(piece)
+            yield f"{path.stem}-{path.parent.name}-{start}", bytes([2]) + half.to_bytes(2, "little") + piece
+
+
+def main():
+    what, build, out = sys.argv[1], *(pathlib.Path(argument) for argument in sys.argv[2:4])
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    for name, data in machines(build / "qemu") if what == "tables" else aml(build / "qemu", build / "asl"):
+        (out / name).write_bytes(data)
 
 
 main()

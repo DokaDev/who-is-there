@@ -1,17 +1,23 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Let the fuzzer look for inputs that break the library, 60 seconds or as many as are given. In the container,
-# after tests/fetch.sh outside: ./dev tests/fuzz.sh 60
-# What it finds is written to build/tables/found. Its inputs stay in build/tables/corpus for the next run.
+# Let the fuzzer look for inputs that break the library, 60 seconds or as many as are given: machines full of
+# tables, or AML. In the container, after tests/fetch.sh and tests/run.sh: ./dev tests/fuzz.sh tables|aml 60
+# What it finds is written to build/tables/found. Its inputs stay in build/tables for the next run.
 set -eu
 cd "$(dirname "$0")/.."
 out=build/tables
-mkdir -p "$out/corpus" "$out/found"
+what=${1:-tables}
+case $what in
+tables) source=tests/fuzz.c corpus=$out/corpus seeds=$out/seeds ;;
+aml) source=tests/fuzz_aml.c corpus=$out/corpus-aml seeds=$out/seeds-aml ;;
+*) echo "usage: tests/fuzz.sh tables|aml [SECONDS]"; exit 1 ;;
+esac
+mkdir -p "$corpus" "$out/found"
 clang -std=c23 -Wall -Wextra -Wconversion -Wshadow -Wvla -Werror -g -O2 -fsanitize=fuzzer,address,undefined \
-    -fno-sanitize-recover=all src/*.c tests/fake.c tests/fuzz.c -o "$out/fuzz"
-python3 -I tests/seeds.py "$out/qemu" "$out/seeds"
-"$out/fuzz" -seed=1 -max_len=6000 -max_total_time="${1:-60}" -timeout=5 -rss_limit_mb=1500 \
-    -artifact_prefix="$out/found/" -print_final_stats=1 "$out/corpus" "$out/seeds" 2> "$out/fuzz.log" || {
+    -fno-sanitize-recover=all src/*.c tests/fake.c "$source" -o "$out/fuzz-$what"
+python3 -I tests/seeds.py "$what" "$out" "$seeds"
+"$out/fuzz-$what" -seed=1 -max_len=6000 -max_total_time="${2:-60}" -timeout=5 -rss_limit_mb=1500 \
+    -artifact_prefix="$out/found/" -print_final_stats=1 "$corpus" "$seeds" 2> "$out/fuzz.log" || {
     tail -40 "$out/fuzz.log"
     exit 1
 }

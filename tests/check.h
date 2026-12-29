@@ -36,5 +36,6 @@ void test_madt(void);
 void test_fadt(void);
 void test_others(void);
 void test_s5(void);
+void test_read(void);
 
 #endif

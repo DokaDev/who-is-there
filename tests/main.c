@@ -29,6 +29,7 @@ int main(void) {
     test_fadt();
     test_others();
     test_s5();
+    test_read();
     printf("by hand: %u checks, %u failed\n", checks, failures);
     return failures != 0;
 }

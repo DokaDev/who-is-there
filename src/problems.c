@@ -17,6 +17,9 @@ static const char *const texts[ACPI_PROBLEMS] = {
     [ACPI_ENTRY_TYPE] = "unknown type of entry",
     [ACPI_RESERVED] = "reserved bits set",
     [ACPI_VALUE] = "value does not exist",
+    [ACPI_OPCODE] = "code that does not exist",
+    [ACPI_NO_NAME] = "no such name",
+    [ACPI_TOO_DEEP] = "nested too deep",
 };
 
 const char *acpi_problem_text(enum acpi_problem problem) {

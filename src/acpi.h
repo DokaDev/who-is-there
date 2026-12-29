@@ -48,6 +48,9 @@ enum acpi_problem {
     ACPI_ENTRY_TYPE,   /* a type that is not known, or not for this kind of machine */
     ACPI_RESERVED,     /* reserved bits are set */
     ACPI_VALUE,        /* a value that the specification does not have */
+    ACPI_OPCODE,       /* code that does not exist */
+    ACPI_NO_NAME,      /* a name is used that is not there */
+    ACPI_TOO_DEEP,     /* blocks or terms in each other, more than there is room for */
     ACPI_PROBLEMS      /* how many there are */
 };
 
