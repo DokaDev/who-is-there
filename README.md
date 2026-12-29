@@ -63,7 +63,7 @@ PCI, 4 to 16 functions:
 
 The times are from single starts while other things ran, final ones follow.
 
-Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which is not run yet. On 662 real machines reading is enough for 45,787 of the 51,483 devices that say what they are, and for 8,405 of the 41,355 that say whether they are there.
+Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 or 8 of them in each of 5 machines. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there would be the answer of a method, `_STA`, which is not run yet. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there.
 
 Reset through the register and the value that the FADT names: works, with KVM and TCG. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 

@@ -79,19 +79,23 @@ For the 662 machines whose AML is there as bytes. Right is what `acpiexec` evalu
 
 ## Names in AML, read without running it
 
-The library goes through the DSDT and the SSDTs of a machine and lists every name that is declared outside of methods. What is below an `If` is listed and marked, as the condition is not evaluated. The same 662 machines, against the list of names that `acpiexec` has after it has loaded the tables. It does run what is outside of methods, but without the hardware of the machine.
+The library goes through the DSDT and the SSDTs of a machine and lists every name that is declared outside of methods. What is below an `If` is listed and marked, as the condition is not evaluated. So is a value that code outside of methods can have changed: a store to that name, or an earlier declaration of it below an `If`. The same 662 machines, against the list of names that `acpiexec` has after it has loaded the tables. It does run what is outside of methods, but without the hardware of the machine.
 
 | | names |
 |---|---|
-| the same kind and value | 2,650,043 |
+| the same kind and value | 2,648,967 |
+| marked as changed by code, still the same | 1,076 |
+| marked as changed by code, another value | 643 |
 | below an `If`, in both lists, the same | 91,456 |
 | below an `If`, not in the list of `acpiexec` | 379,272 |
 | value has to be run | 1,351 |
-| another value | 739 |
+| another value, not marked | 96 |
 | only in the list of `acpiexec` | 136 |
 | fields without their region, listed there with nothing behind them | 3,128 |
 | only in the list of the library | 836 |
 
+- The 739 other values, marked or not, have four causes. For 677 code outside of methods stores something while the tables are loaded: without these stores all 677 are the same. 45, all on 8F8267FBEFAB, are fields that are declared twice: `acpiexec` takes the last one, by a [switch](https://github.com/acpica/acpica/blob/master/source/components/dispatcher/dsfield.c) that is only set when `acpiexec` is built, the library takes the first. For 14 the declaration below the `If` counts. 3 are fields that go over the end of their buffer.
+- 48 stores are in a method that is called while loading. The library cannot see these and does not mark them.
 - Of the 1,351 all but 27 are `\_REV` and `\_OS_`, which are in no table.
 - Of the 136, 130 are in another place in the other list, and so are 130 of the 836. In these 15 machines `acpiexec` had stopped at an error before. 702 more of the 836 are in 5 machines where it gave up a table, 4 where it did not take one.
 - The other 6 of the 136 are one name on 6 machines (418B3B8D51D7 and 5 more). It lies inside the length that a package states, behind its last element. The library steps over it.
@@ -102,10 +106,10 @@ How far does reading go? 121,665 devices are not below an `If`:
 
 | | have it | in the table | has to be run |
 |---|---|---|---|
-| `_HID`, what the device is | 51,483 | 45,787 | 5,696 |
-| `_STA`, whether it is there | 41,355 | 8,405 | 32,950 |
+| `_HID`, what the device is | 51,483 | 45,766 | 5,717 |
+| `_STA`, whether it is there | 41,355 | 8,403 | 32,952 |
 
-- Of the 51,483 devices that say what they are, 22,530 can be read in both, a device without `_STA` being there.
+- Of the 51,483 devices that say what they are, 22,520 can be read in both, a device without `_STA` being there.
 - 960 devices are the beginning of a PCI (PNP0A03 or PNP0A08), all with an id that can be read. But for 912 of them the segment, the first bus or the resources have to be run.
 - What is in the table can still be changed by code that runs later. On A66DA0DE4D88 the first PCI root says 255 for its last bus, and 63 after its `_INI` has run.
 
