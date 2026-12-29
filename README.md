@@ -43,12 +43,12 @@ Machines of QEMU with different CPUs and devices, with KVM. What the kernel find
 CPUs, 1 to 8 of them, in some machines with gaps between their numbers:
 
 - The entries of the MADT with the flag "enabled": exactly the CPUs that are there.
-- All entries of the MADT: too many as soon as the machine has places for CPUs that are not there. With 3 CPUs in 8 places it is 5 too many. In the tables of QEMU, version 3 of the MADT, the flags of these entries are 0.
-- `CPUID` says how many a socket can have, not how many are there, and nothing about other sockets. With 3 CPUs in 8 places it says 4, with 6 CPUs in two sockets 3. With it a number can be taken apart into socket, core and thread, and that is right on every machine.
-- To start all others with one message, without any table: exactly the CPUs that are there. The last one had reported 10.4 to 10.6 ms after the first message, 10 ms of it are the wait that belongs to the start.
+- All entries of the MADT: too many as soon as the machine has places for CPUs that are not there. With 3 CPUs in 8 places it is 5 too many. In the tables of QEMU, version 3 of the MADT, these entries are neither "enabled" nor "online capable".
+- `CPUID` says how many a socket can have, not how many are there, and nothing about other sockets. With 3 CPUs in 8 places it says 4, with 6 CPUs in two sockets 3. With it a number can be taken apart into socket, core and thread, and that is right on all 17 machines.
+- To start all others with one message, without any table: exactly the CPUs that are there. The last one had reported 10.3 to 11.4 ms after the first message, 10 ms of it are the wait that belongs to the start.
 - To start each number of the table by itself: the same. An empty place does not answer, so each one costs the whole limit in time.
 - Numbers from 255 on, tried with 0, 254, 255 and 299 in a machine with 300 places: the same results. The firmware had already switched the interrupt controller of the first CPU to numbers of 32 bits. If only the first CPU is switched and the others are not, they are still reached, tried with 6 CPUs.
-- A CPU that answers after the limit answers into the next call, and is taken for another one there. So whoever is missing at the end of a call is stopped again with INIT. Tried with 3 CPUs that come 50 ms too late: none is counted for another number.
+- A CPU that answers after the limit answers into the next call, and is taken for another one there. So whoever is missing at the end of a call is stopped again with INIT. Tried without KVM with 3 CPUs that come 50 ms too late: none is counted for another number.
 - Counts have to be cleared before INIT, not between INIT and the start. In QEMU without KVM the second start message of a call can stay over for a CPU that already runs, and the next INIT lets it begin at once. With the counts cleared too late this CPU was lost, once in 3 to 20 calls. To call each CPU once or twice had not shown it, to call one a hundred times in a row does.
 - A MADT that cannot be right, tried with 2 CPUs and without KVM: none at all, no CPU enabled, the CPU that asks not in it. The kernel notices all three, as it runs on a CPU itself, and the message to all others still finds everybody.
 
@@ -57,17 +57,17 @@ PCI, 4 to 16 functions:
 | way | asked | misses |
 |---|---|---|
 | all buses, all places | 65536 | nothing |
-| all buses, functions 1 to 7 only if function 0 says so | 8199 to 8206 | a function without a function 0 |
+| all buses, functions 1 to 7 only if function 0 says so | 8199 to 8213 | a function without a function 0 |
 | from bus 0 along the bridges | 39 to 263 | the same, and all that is behind a second root |
-| from every root that AML names, along the bridges | 39 to 245 | a function without a function 0 |
+| from every root that AML names, along the bridges | 39 to 263 | a function without a function 0 |
 
-- A function without a function 0 is against the rules of PCI, QEMU allows it.
+- QEMU allows a device that has a function 2 and no function 0. Only the first way finds it, the others take function 0 for the sign that a device is there.
 - For the roots it is enough here to read the names in AML, nothing is run: a device that calls itself PNP0A03 or PNP0A08, and its first bus. On real machines it is not: for 912 of 960 roots something has to be run ([real-tables.md](docs/real-tables.md)).
 - Ids, classes, addresses and sizes are the same as QEMU says, and the same through ports and through memory.
 
-Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. What the kernel reads there is what QEMU has in its own tree of devices, 7 to 9 of them in each machine. Not named there: DMA controller, speaker, keyboard controller and a few that only QEMU has. Whether a named device is really there is the answer of a method, `_STA`. If the list for the names is too small, what was cut off looks as if it were not there: with room for 100 names the first PCI root had 255 for its last bus in place of 127. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there. To know both, something has to be run for 43,323 of all 121,665 devices.
+Devices that are not on PCI: serial ports, clock, keyboard, mouse, HPET, the firmware interface of QEMU and the roots of PCI are named in AML. Those of them that QEMU has in its own tree of devices are all found, 7 to 9 in each machine, and none too many. AML names more, for example the interrupt links, which have no counterpart in that tree and are not compared. Not named there: interrupt controllers, timer, DMA controller, speaker, keyboard controller and a few that only QEMU has. The interrupt controllers are in the MADT. Whether a named device is really there is the answer of a method, `_STA`. If the list for the names is too small, what was cut off looks as if it were not there: with room for 100 names the first PCI root had 255 for its last bus in place of 127. On 662 real machines reading is enough for 45,766 of the 51,483 devices that say what they are, and for 8,403 of the 41,355 that say whether they are there. To know both, something has to be run for 43,323 of all 121,665 devices.
 
-AML run by the kernel. What it finds is the same as QEMU says, on 7 machines of both kinds with KVM and TCG, and on one more without a MADT:
+AML run by the kernel. What it finds is the same as QEMU says, on 7 machines of both kinds with KVM and TCG, and without KVM on one more that has no MADT:
 
 - CPUs: `_STA` of each place says whether one is there, 4 of 300 in the largest machine. This works without the MADT, too.
 - Roots of PCI with their buses, from `_CRS`.
@@ -76,19 +76,19 @@ AML run by the kernel. What it finds is the same as QEMU says, on 7 machines of 
 - It takes up to 2,424 bytes of stack and 181 KB of room for values. The AML of the 662 real machines, run by an ordinary program: up to 26,864 bytes of stack, and 1 MiB of room is enough for 658 of them.
 - With too little room, for names or for values, nothing can be run. The kernel says so and goes on with what can be read.
 
-QEMU's tables have no `_PTS`, no waiting and no device that is not there. For these QEMU gets one more table, written by hand ([own.asl](tools/own.asl)), which writes to the serial port by itself. Without KVM:
+The tables of QEMU for these machines have no `_PTS`, no waiting, and apart from places for CPUs no device that is not there. For these QEMU gets one more table, written by hand ([own.asl](tools/own.asl)), which writes to the serial port by itself. Without KVM:
 
 - `_PTS` is called with 5 before the machine goes off.
-- `Sleep` of 200 ms takes 201 to 202 ms and 50 ms of `Stall` 52 to 54 ms, by a clock that the kernel does not wait with. Three starts.
+- `Sleep` of 200 ms takes 201 to 202 ms and 50 ms of `Stall` 52 to 54 ms, by a clock that the kernel does not wait with. Six starts.
 - What lies below a device that is not there must not be asked, whatever it says about itself. The kernel did ask at first, and nothing in QEMU's tables showed it. If only bit 3 of `_STA` is set, the device is not there, but what is below it can be.
 - The buses of a root are known only after `_CRS` has put them together, and are found.
 - To read ordinary memory, or memory below 1 MiB, is refused. That call ends, the rest goes on.
 
-If the FADT names no port for turning ACPI on, ACPI is always on. The bit that says so must not be asked then: 1 of 786 real tables is like that. Tried with ACPI turned off before and the port taken out of the table: the machine still switches off.
+If the FADT names no port for turning ACPI on, ACPI is always on. The bit that says so must not be asked then: 1 of 786 real tables is like that. Tried without KVM, with ACPI turned off before and the port taken out of the table: the machine still switches off.
 
-Reset through the register and the value that the FADT names: works, with KVM and TCG. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
+Reset through the register and the value that the FADT names: works on q35, with KVM and TCG. The FADT of the older machine (pc) says that there is no such register, and the kernel stops there with a message. The event that QEMU sends is not enough to show it: an exception without a handler, a triple fault, ends in the same event.
 
-Off, with the registers of the FADT and the value of `_S5_`, looked for by its name in the bytes: works on both kinds of machine, with KVM and TCG. The value is 0 on all of them. With 7 in its place the machine stays on, and so it does with a wrong value for the reset.
+Off, with the registers of the FADT and the value of `_S5_`, found by any of the four ways: works on both kinds of machine, with KVM and TCG. The value is 0 on all of them. With 7 in its place q35 stays on, tried without KVM, and so it does with 0 for the reset.
 
 The value was looked for in the tables of 662 real machines, too ([real-tables.md](docs/real-tables.md)). To look for the name in all tables gives the value that the reference implementation evaluates on all of them. Only in the DSDT, it is missing on 3. Seven different pairs of values occur, so a kernel cannot carry a fixed one. To read the names, or to run the AML first, finds all 662, too.
 
@@ -131,12 +131,12 @@ A machine of QEMU with 4 CPUs and 4 functions on PCI, on one AMD CPU with KVM. T
 
 - Most of the time goes into the wait after INIT and into PCI. Tables and AML together take less than 1 ms on this machine, which has 265 names. Half of the 662 real ones have more than 3,300.
 - The code for the value for off: 0.3 KB to look for its letters, 10 KB to read the names, 40 KB to run AML.
-- The times of PCI are mostly those of leaving the virtual machine, not of hardware.
+- The times of PCI say nothing about hardware: without KVM the same search takes 12 us in place of 1.1 ms. Most of it is probably the way out of the virtual machine and back, which was not counted.
 
 ## Open
 
 - All of this without a virtual machine. The AML of real machines was run with made-up registers only.
-- Some of the mistakes that change nothing here would matter on hardware, like a start without the wait after INIT.
+- Some of the mistakes that change nothing here could matter on hardware, like a start without the wait after INIT. That was not tried.
 - Registers behind a protocol of their own (embedded controller), and AML that writes to memory. The first is not built, the second did not occur in the machines here.
 - More than one segment of PCI. No machine here has one.
 - Whether wrong values could be noticed by comparing the tables with each other. One table alone cannot show them.
@@ -156,7 +156,7 @@ make fuzz                  # random input for the library, two minutes
 make compare               # the machines, compared with what QEMU says, some minutes
 make mistakes              # mistakes put into the kernel one at a time, without KVM, about 25 minutes
 make library-mistakes      # the same for the library and its tests, about 20 minutes
-make times                 # how long each way takes, about four minutes
+make times                 # how long each way takes, three to four minutes
 make sizes                 # how much code each way needs
 ```
 
