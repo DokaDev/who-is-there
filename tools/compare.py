@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Starts one of the machines below and compares what the kernel has found with what QEMU says is there.
 
-Runs inside the toolchain container of first-light, see tools/compare.sh. One line for each way: machine,
+Runs inside the toolchain container of uefi-elf-loader, see tools/compare.sh. One line for each way: machine,
 accelerator, way, how many are there, found, missing, too much. "missing" is there and was not found, "too much"
 was found and is not there. A line ends with "UNEXPECTED" and what it is about if the difference is another one
 than the list below says. Exit status 1 if there is such a line, or if the kernel did not come to its end.

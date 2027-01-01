@@ -10,8 +10,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 accel=${1:-kvm}
 [ "$#" -lt 1 ] || shift
 [ "${BUILD:-yes}" = no ] || "$root/tools/build.sh"
-cd "$root/first-light"
-compare=build/who-is-there/compare.py
+cd "$root/uefi-elf-loader"
+compare=build/hardware-discovery/compare.py
 [ "$#" -gt 0 ] || set -- $(./dev python3 "$compare" list "$accel")
 printf '%-20s%-5s%-18s%4s%6s%8s%9s\n' machine "" way there found missing "too much"
 failed=""

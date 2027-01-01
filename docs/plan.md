@@ -3,7 +3,7 @@
 ## Parts
 
 - **Library**: reads tables and AML from bytes it is given. It touches no hardware and allocates nothing by itself. The same code runs in the kernel and as an ordinary program.
-- **Kernel**: the loader and the machine of [first-light](https://github.com/DokaDev/first-light) as a submodule. It lets the library see the tables, asks the CPUs and PCI, wakes the other CPUs, switches the machine off.
+- **Kernel**: the loader and the machine of [uefi-elf-loader](https://github.com/DokaDev/uefi-elf-loader) as a submodule. It lets the library see the tables, asks the CPUs and PCI, wakes the other CPUs, switches the machine off.
 - **Tools**: the same questions put to QEMU from outside, and to the reference implementation of ACPI (`iasl`, `acpiexec`) for the same tables.
 
 ## Ways to find the CPUs

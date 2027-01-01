@@ -25,7 +25,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BELOW = ROOT / "build" / "kernel-mistakes"
-THERE = ROOT / "first-light" / "build" / "who-is-there-mistakes"  # not where tools/compare.sh works
+THERE = ROOT / "uefi-elf-loader" / "build" / "hardware-discovery-mistakes"  # not where tools/compare.sh works
 LIMIT = 40  # for one start, in seconds, the firmware included
 
 PCI, APIC, CPUS, OTHERS = "kernel/pci.c", "kernel/apic.c", "kernel/cpus.c", "kernel/others.S"
@@ -296,14 +296,14 @@ def build_all(chosen):
 def start(number, machine):
     """What tools/compare.py says that was not expected."""
     shutil.copy(BELOW / str(number) / "build" / "kernel" / "kernel.elf", THERE / "kernel.elf")
-    command = ("cd build/who-is-there-mistakes && "
+    command = ("cd build/hardware-discovery-mistakes && "
                "../../tools/mkimage.sh boot.img ../../zig-out/bin/BOOTX64.efi kernel.elf && "
                "exec timeout -k 5 \"$1\" python3 compare.py --limit \"$2\" tcg \"$3\"")
     with open(os.environ.get("BOOT_LOCK", os.devnull), "a") as lock:
         if "BOOT_LOCK" in os.environ:
             fcntl.flock(lock, fcntl.LOCK_EX)
         done = subprocess.run(["./dev", "sh", "-c", command, "sh", str(LIMIT + 30), str(LIMIT), machine],
-                              cwd=ROOT / "first-light", stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                              cwd=ROOT / "uefi-elf-loader", stdin=subprocess.DEVNULL, capture_output=True, text=True)
     time.sleep(1)  # whoever waits for the lock gets it now
     unexpected = [line for line in done.stdout.splitlines() if "UNEXPECTED" in line]
     if not unexpected and done.returncode:

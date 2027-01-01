@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """One virtual machine: starts it, listens to its serial port, and asks QEMU from outside what is in it.
 
-Runs inside the toolchain container of first-light, see tools/boot.sh. The kernel prints "ask" and waits for
+Runs inside the toolchain container of uefi-elf-loader, see tools/boot.sh. The kernel prints "ask" and waits for
 a byte. At that moment QEMU is asked, so that the answers are from the time when the kernel looks.
 """
 import json
@@ -92,7 +92,7 @@ class Machine:
         if "own" in self.order.split(","):
             command += ["-acpitable", f"file={HERE}/own.aml"]
         if self.order:  # QEMU takes no empty text
-            command += ["-fw_cfg", f"name=opt/who-is-there/order,string={self.order.replace(',', ',,')}"]
+            command += ["-fw_cfg", f"name=opt/hardware-discovery/order,string={self.order.replace(',', ',,')}"]
         self.deadline = time.monotonic() + self.limit
         # What QEMU has to say is of interest only if it does not start, or to somebody who looks on.
         self.complaints = None if self.echo else open(folder / "complaints", "w+b")

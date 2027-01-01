@@ -38,7 +38,7 @@ void order_read(void) {
         char name[57] = "";
         for (int i = 0; i < 56; i++)
             name[i] = (char)in8(DATA);
-        if (same(name, "opt/who-is-there/order"))
+        if (same(name, "opt/hardware-discovery/order"))
             size = file_size, key = file_key;
     }
     if (size >= sizeof order)

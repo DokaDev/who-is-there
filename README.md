@@ -1,4 +1,4 @@
-# who-is-there
+# hardware-discovery
 
 Research notes: how a kernel finds out which CPUs and devices a machine has, and what happens if the tables of the firmware are wrong, x86_64.
 
@@ -16,8 +16,8 @@ Not looked at: drivers for what is found, devices that come and go while the mac
 
 ## Known before the start
 
-- From the notes of [first-light](https://github.com/DokaDev/first-light/blob/main/docs/boot-info.md): the loader hands over the physical address of the first ACPI table (RSDP), 0 if there is none. It may lie in a region that the direct map leaves out, so the kind of the region has to be looked at first. The registers of devices are not mapped, and only one CPU runs.
-- From [half-written](https://github.com/DokaDev/half-written): the ports CF8 and CFC are enough to find an NVMe disk on the first bus.
+- From the notes of [uefi-elf-loader](https://github.com/DokaDev/uefi-elf-loader/blob/main/docs/boot-info.md): the loader hands over the physical address of the first ACPI table (RSDP), 0 if there is none. It may lie in a region that the direct map leaves out, so the kind of the region has to be looked at first. The registers of devices are not mapped, and only one CPU runs.
+- From [crash-safe-writes](https://github.com/DokaDev/crash-safe-writes): the ports CF8 and CFC are enough to find an NVMe disk on the first bus.
 - The sources of QEMU 10.0.13 have the [tables of its own machines](https://github.com/qemu/qemu/tree/v10.0.13/tests/data/acpi/x86/q35) as binary files, among them one with 260 CPUs and one with bridges behind bridges.
 - There is a [collection of tables](https://github.com/linuxhw/ACPI) (CC-BY-4.0) of 785 real machines, mostly notebooks and desktops. For 662 of them the bytes of all tables are there, AML too. For the other 123 only the tables that hold data have bytes, and AML is there as source.
 

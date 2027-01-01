@@ -37,6 +37,6 @@ accel=${1:-kvm} order=${2:-}
 [ "$#" -lt 2 ] || shift
 [ "$#" -lt 1 ] || shift
 [ "${BUILD:-yes}" = no ] || "$root/tools/build.sh"
-cd "$root/first-light"
+cd "$root/uefi-elf-loader"
 # machine.py ends QEMU when its limit is over. The one here is for the case that it does not.
-exec ./dev timeout -k 5 "$((${BOOT_LIMIT:-0} + 300))" python3 build/who-is-there/machine.py "$accel" "$order" "${BOOT_LIMIT:-0}" "$@"
+exec ./dev timeout -k 5 "$((${BOOT_LIMIT:-0} + 300))" python3 build/hardware-discovery/machine.py "$accel" "$order" "${BOOT_LIMIT:-0}" "$@"

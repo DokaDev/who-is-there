@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* What the loader hands over, see docs/boot-info.md in first-light. */
+/* What the loader hands over, see docs/boot-info.md in uefi-elf-loader. */
 #ifndef KERNEL_BOOT_INFO_H
 #define KERNEL_BOOT_INFO_H
 

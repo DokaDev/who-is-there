@@ -18,7 +18,7 @@ kernel:
 	./dev sh -c 'clang-format --dry-run --Werror kernel/*.c kernel/*.h'
 	./dev make -C kernel -j2
 
-# In QEMU with the loader of first-light. Needs /dev/kvm; tools/boot.sh tcg does not.
+# In QEMU with the loader of uefi-elf-loader. Needs /dev/kvm; tools/boot.sh tcg does not.
 boot:
 	tools/boot.sh kvm
 
@@ -42,4 +42,4 @@ sizes:
 	./dev tools/sizes.sh
 
 clean:
-	rm -rf build first-light/build/who-is-there
+	rm -rf build uefi-elf-loader/build/hardware-discovery
